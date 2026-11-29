@@ -30,6 +30,17 @@ internal object PlaylistLinkImporter {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return null
 
+        // Spotify URI (e.g. spotify:playlist:37i9dQZF1DXcBWIGoYBM5M or spotify:user:xxx:playlist:yyy)
+        if (trimmed.startsWith("spotify:", ignoreCase = true)) {
+            val uriMatch = Regex("""spotify:(?:user:[^:]+:)?playlist:([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+                .find(trimmed)
+            val playlistId = uriMatch?.groupValues?.getOrNull(1)
+            if (!playlistId.isNullOrBlank()) {
+                return ParsedPlaylistLink.Spotify(playlistId)
+            }
+            return null
+        }
+
         // Raw YouTube playlist ID
         if (!trimmed.contains("://") && !trimmed.contains("/")) {
             val cleanId = trimmed.removePrefix("VL")
@@ -60,7 +71,7 @@ internal object PlaylistLinkImporter {
             }
         }
 
-        // Spotify
+        // Spotify (supports open.spotify.com/playlist/..., /intl-xx/playlist/..., /embed/playlist/..., /user/xxx/playlist/...)
         if (host.contains("spotify.com")) {
             val match = Regex("""/playlist/([A-Za-z0-9]+)""").find(uri.path.orEmpty())
             val playlistId = match?.groupValues?.getOrNull(1)
@@ -70,6 +81,49 @@ internal object PlaylistLinkImporter {
         }
 
         return null
+    }
+
+    /**
+     * Resolves playlist links including short redirect URLs (e.g. spotify.link, spoti.fi, spotify.app.link).
+     */
+    suspend fun resolveLink(rawInput: String): ParsedPlaylistLink? {
+        parseLink(rawInput)?.let { return it }
+        val trimmed = rawInput.trim()
+        if (trimmed.isBlank()) return null
+        val normalizedUrl = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        val uri = runCatching { URI(normalizedUrl) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase().orEmpty()
+        if (!isShortSpotifyHost(host)) return null
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(normalizedUrl)
+                    .header("User-Agent", "Mozilla/5.0")
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { resp ->
+                    val finalUrl = resp.request.url.toString()
+                    parseLink(finalUrl) ?: run {
+                        val body = resp.body?.string().orEmpty()
+                        val match = Regex("""https?://open\.spotify\.com/(?:intl-[a-z-]+/)?playlist/([A-Za-z0-9]+)""")
+                            .find(body)
+                        match?.groupValues?.getOrNull(1)?.let { ParsedPlaylistLink.Spotify(it) }
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    internal fun isShortSpotifyHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "spotify.link" || h.endsWith(".spotify.link") ||
+            h == "spoti.fi" || h.endsWith(".spoti.fi") ||
+            h == "spotify.app.link" || h.endsWith(".spotify.app.link")
     }
 
     suspend fun fetchSpotifyEmbedPlaylist(playlistId: String): SpotifyEmbedPlaylist? =
@@ -109,8 +163,24 @@ internal object PlaylistLinkImporter {
             val tracks = buildList {
                 for (i in 0 until trackList.length()) {
                     val item = trackList.optJSONObject(i) ?: continue
-                    val title = item.optString("title").trim()
-                    val artist = item.optString("subtitle").trim()
+                    val title = item.optString("title").ifBlank { item.optString("name") }.trim()
+                    val artist = item.optString("subtitle")
+                        .replace('\u00A0', ' ')
+                        .trim()
+                        .ifBlank {
+                            val artistsArr = item.optJSONArray("artists")
+                            buildString {
+                                if (artistsArr != null) {
+                                    for (a in 0 until artistsArr.length()) {
+                                        val aName = artistsArr.optJSONObject(a)?.optString("name").orEmpty().trim()
+                                        if (aName.isNotBlank()) {
+                                            if (isNotEmpty()) append(", ")
+                                            append(aName)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     if (title.isNotBlank()) {
                         add(BackupTrackRef(title = title, artist = artist))
                     }

@@ -79,14 +79,29 @@ class PlaybackCrossfadeEnvelopeTest {
 
     @Test
     fun settingsPolicies_snapToRequestedRanges() {
-        assertEquals(2_000L, CrossfadeDurationPolicy.sanitizeSettingsDuration(0L))
+        assertEquals(1_000L, CrossfadeDurationPolicy.sanitizeSettingsDuration(0L))
         assertEquals(3_500L, CrossfadeDurationPolicy.sanitizeSettingsDuration(3_499L))
-        assertEquals(5_000L, CrossfadeDurationPolicy.sanitizeSettingsDuration(Long.MAX_VALUE))
+        assertEquals(12_000L, CrossfadeDurationPolicy.sanitizeSettingsDuration(Long.MAX_VALUE))
         assertEquals(-80f, CrossfadeSilencePolicy.BASE_LEVEL_DB)
         assertEquals(-100f, CrossfadeSilencePolicy.sanitizeLevelDb(-120f))
         assertEquals(-85f, CrossfadeSilencePolicy.sanitizeLevelDb(-86f))
         assertEquals(-60f, CrossfadeSilencePolicy.sanitizeLevelDb(-59f))
         assertEquals(-60f, CrossfadeSilencePolicy.sanitizeLevelDb(0f))
+    }
+
+    @Test
+    fun crossfadeCurves_satisfyBoundaryConditions() {
+        for (curve in CrossfadeCurve.entries) {
+            val (outStart, inStart) = crossfadeEnvelope(0f, curve)
+            val (outMid, inMid) = crossfadeEnvelope(0.5f, curve)
+            val (outEnd, inEnd) = crossfadeEnvelope(1f, curve)
+            assertEquals(1f, outStart, 0.001f)
+            assertEquals(0f, inStart, 0.001f)
+            assertTrue("Midpoint outgoing should be > 0 for $curve", outMid > 0f && outMid < 1f)
+            assertTrue("Midpoint incoming should be > 0 for $curve", inMid > 0f && inMid < 1f)
+            assertEquals(0f, outEnd, 0.001f)
+            assertEquals(1f, inEnd, 0.001f)
+        }
     }
 
     @Test

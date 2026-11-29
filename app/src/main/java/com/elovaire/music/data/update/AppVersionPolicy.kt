@@ -15,10 +15,21 @@ internal object AppVersionPolicy {
     }
 
     fun resolve(tagName: String, releaseName: String, assetFileName: String): String {
+        // Prefer explicit numeric version tags first (e.g. v2.0, 2.0.1, release-2.4.1)
+        VERSION_CANDIDATE_REGEX.find(tagName.trim())?.groups?.get(1)?.value
+            ?.let(::normalize)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+
         sequenceOf(releaseName, tagName, assetFileName)
             .mapNotNull { candidate ->
                 CODENAME_CANDIDATE_REGEX.find(candidate.trim())?.let { match ->
-                    "${match.groupValues[1]} ${match.groupValues[2]}"
+                    val name = match.groupValues[1]
+                    if (name.equals("verso", ignoreCase = true) || name.equals("release", ignoreCase = true)) {
+                        null
+                    } else {
+                        "$name ${match.groupValues[2]}"
+                    }
                 }
             }
             .firstOrNull()
@@ -34,18 +45,6 @@ internal object AppVersionPolicy {
     }
 
     fun isNewer(candidate: String, installed: String): Boolean {
-        val candidateCodename = parseCodename(candidate)
-        val installedCodename = parseCodename(installed)
-        if (candidateCodename != null && installedCodename != null) {
-            return if (candidateCodename.instrument.equals(installedCodename.instrument, ignoreCase = true)) {
-                compareNumeric(candidateCodename.number, installedCodename.number) > 0
-            } else {
-                candidateCodename.instrument.compareTo(installedCodename.instrument, ignoreCase = true) > 0
-            }
-        }
-        if (candidateCodename != null && parse(installed) != null) {
-            return true
-        }
         return compare(candidate, installed) > 0
     }
 
@@ -79,8 +78,16 @@ internal object AppVersionPolicy {
             }
             return leftCodename.instrument.compareTo(rightCodename.instrument, ignoreCase = true)
         }
-        if (leftCodename != null && parse(right) != null) return 1
-        if (parse(left) != null && rightCodename != null) return -1
+        // Numeric releases >= 2.0 supersede legacy instrument codenames (Arcodeon..Djembe);
+        // codenames remain newer than legacy 1.x betas.
+        if (leftCodename != null) {
+            val rightVersion = parse(right) ?: return 0
+            return if (compareNumeric(rightVersion.major, "2") >= 0) -1 else 1
+        }
+        if (rightCodename != null) {
+            val leftVersion = parse(left) ?: return 0
+            return if (compareNumeric(leftVersion.major, "2") >= 0) 1 else -1
+        }
         val leftVersion = parse(left) ?: return 0
         val rightVersion = parse(right) ?: return 0
         return leftVersion.compareTo(rightVersion)

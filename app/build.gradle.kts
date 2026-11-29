@@ -281,6 +281,7 @@ dependencies {
     implementation(libs.androidx.tracing)
 
     implementation(project(":core:innertube"))
+    implementation(project(":core:kizzy"))
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)

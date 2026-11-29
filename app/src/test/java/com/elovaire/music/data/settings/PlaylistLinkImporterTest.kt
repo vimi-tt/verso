@@ -45,4 +45,23 @@ class PlaylistLinkImporterTest {
         assertEquals("Midnight City", parsed?.tracks?.get(0)?.title)
         assertEquals("M83", parsed?.tracks?.get(0)?.artist)
     }
+
+    @Test
+    fun `parses Spotify URIs, intl URLs, and recognizes short link hosts`() {
+        assertEquals(
+            ParsedPlaylistLink.Spotify("37i9dQZF1DXcBWIGoYBM5M"),
+            PlaylistLinkImporter.parseLink("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"),
+        )
+        assertEquals(
+            ParsedPlaylistLink.Spotify("37i9dQZF1DXcBWIGoYBM5M"),
+            PlaylistLinkImporter.parseLink("spotify:user:spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"),
+        )
+        assertEquals(
+            ParsedPlaylistLink.Spotify("37i9dQZF1DXcBWIGoYBM5M"),
+            PlaylistLinkImporter.parseLink("https://open.spotify.com/intl-pt/playlist/37i9dQZF1DXcBWIGoYBM5M?si=123"),
+        )
+        assertTrue(PlaylistLinkImporter.isShortSpotifyHost("spotify.link"))
+        assertTrue(PlaylistLinkImporter.isShortSpotifyHost("spoti.fi"))
+        assertTrue(PlaylistLinkImporter.isShortSpotifyHost("spotify.app.link"))
+    }
 }

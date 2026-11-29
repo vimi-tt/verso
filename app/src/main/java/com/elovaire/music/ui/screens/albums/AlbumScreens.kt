@@ -535,17 +535,27 @@ internal fun AlbumScreen(
                 .hazeSource(selectionHazeState, zIndex = -1f)
                 .background(bgColor),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to headerWash.copy(alpha = if (isLightTheme) 0.22f else 0.30f),
-                            0.65f to headerWash.copy(alpha = if (isLightTheme) 0.08f else 0.12f),
-                            1.0f to bgColor.copy(alpha = 0f),
-                        ),
-                    ),
+            AppleStyleMediaHero(
+                listState = listState,
+                artworkUri = album.artUri,
+                title = localizedAlbumTitle(album.title, LocalAppLanguage.current),
+                heroHeight = if (useLandscapeAlbumHeader) 320.dp else 430.dp,
+                topScrimAlpha = 0.42f,
+                pinnedAsBackground = true,
+                artworkContent = {
+                    ArtworkImage(
+                        uri = album.artUri,
+                        title = localizedAlbumTitle(album.title, LocalAppLanguage.current),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .albumSharedArtwork(
+                                albumId = album.id,
+                                destination = true,
+                            ),
+                        cornerRadius = 0.dp,
+                        showArtworkGlow = false,
+                    )
+                },
             )
             LazyColumn(
                 state = listState,
@@ -565,56 +575,13 @@ internal fun AlbumScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(if (useLandscapeAlbumHeader) 0.5f else 1f)
-                            .align(Alignment.CenterHorizontally)
-                            .aspectRatio(1f),
+                            .fillMaxWidth()
+                            .height(if (useLandscapeAlbumHeader) 170.dp else 250.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .padding(horizontal = 28.dp, vertical = 36.dp)
-                                .background(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            gradient.first().copy(alpha = if (isLightTheme) 0.28f else 0.41f),
-                                            gradient.last().copy(alpha = if (isLightTheme) 0.1f else 0.14f),
-                                            Color.Transparent,
-                                        ),
-                                        radius = 780f,
-                                    ),
-                                    shape = RoundedCornerShape(ElovaireRadii.module),
-                                )
-                                .blur(
-                                    if (allowHeavyAlbumEffects) {
-                                        if (isLightTheme) 32.dp else 40.dp
-                                    } else {
-                                        0.dp
-                                    },
-                                ),
-                        )
-                        Surface(
-                            modifier = Modifier.matchParentSize(),
-                            shape = RoundedCornerShape(ElovaireRadii.module),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (isLightTheme) 0.08f else 0.16f),
-                            tonalElevation = 0.dp,
-                            shadowElevation = 22.dp,
-                        ) {
-                            ArtworkImage(
-                                uri = album.artUri,
-                                title = localizedAlbumTitle(album.title, LocalAppLanguage.current),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .albumSharedArtwork(
-                                        albumId = album.id,
-                                        destination = true,
-                                    ),
-                                cornerRadius = ElovaireRadii.artwork,
-                            )
-                        }
                         FavoriteSongButton(
                             isFavorite = isAlbumFavorite,
                             tint = albumFavoriteTint,
@@ -623,7 +590,7 @@ internal fun AlbumScreen(
                             frosted = true,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(14.dp),
+                                .padding(4.dp),
                             onClick = {
                                 onSetAlbumFavorite(albumSongIds, !isAlbumFavorite)
                             },

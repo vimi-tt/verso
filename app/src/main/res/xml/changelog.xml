@@ -6,6 +6,14 @@
       2. Edit the bullet points inside that release.
       3. Add newer releases above older ones.
     -->
+    <release version="2.0">
+        <item>Introduced Verso's new 3-bar visual icon across launcher, Material You monochrome icon, home widgets, Recap, and brand assets</item>
+        <item>Added Discord Rich Presence powered by a built-in Kizzy RPC engine with artist activity status, live synced timestamps, cover art proxy, and in-app Discord sign-in</item>
+        <item>Overhauled Spotify playlist import with full multi-page pagination, Pathfinder GraphQL fallback for algorithmic playlists, short link support, live progress tracking, and incremental saving with no 50-track limit</item>
+        <item>Upgraded Crossfade with a 1–12 second range, 4 selectable transition curves, live curve visualizer, Smart AutoMix, adaptive stream prewarm, and gapless protection for consecutive album tracks</item>
+        <item>Redesigned Album, Playlist, and Artist screens with full-bleed Apple Music–inspired editorial artwork headers, upward scroll parallax, and atmospheric color melts</item>
+        <item>Returned to distinct numeric GitHub release tags starting with version 2.0 for cleaner update tracking</item>
+    </release>
     <release version="Djembe 1">
         <item>Upgraded to official Google Material 3 Compose 1.5.0 with a complete semantic tonal surface, typography, and shape system</item>
         <item>Remodeled bottom navigation, Home, Search, Settings, collection and artist headers, mini-player, and dialogs with Material 3 components while preserving Verso's visual identity</item>

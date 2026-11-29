@@ -324,20 +324,45 @@ internal fun PlaylistDetailScreen(
                 .fillMaxSize()
                 .background(bgColor),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to headerTint.copy(alpha = 0.34f),
-                            0.65f to headerTint.copy(alpha = 0.12f),
-                            1.0f to bgColor.copy(alpha = 0f),
-                        ),
-                    ),
-            )
             val listState = rememberElovaireLazyListState(playlistState.id, "playlist_detail")
             val density = androidx.compose.ui.platform.LocalDensity.current
+            AppleStyleMediaHero(
+                listState = listState,
+                artworkUri = headerArtworkUri,
+                title = playlistState.name,
+                heroHeight = 420.dp,
+                topScrimAlpha = 0.42f,
+                pinnedAsBackground = true,
+                artworkContent = {
+                    if (!coverUriOverride.isNullOrBlank()) {
+                        ArtworkImage(
+                            uri = android.net.Uri.parse(coverUriOverride),
+                            title = playlistState.name,
+                            placeholderIconResId = R.drawable.ic_lucide_list_music,
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 0.dp,
+                            showArtworkGlow = false,
+                        )
+                    } else if (playlistSongs.isNotEmpty()) {
+                        PlaylistArtworkPreview(
+                            songs = playlistSongs,
+                            title = playlistState.name,
+                            modifier = Modifier.fillMaxSize(),
+                            placeholderIconSize = 48.dp,
+                            cornerRadius = 0.dp,
+                        )
+                    } else {
+                        ArtworkImage(
+                            uri = null,
+                            title = playlistState.name,
+                            placeholderIconResId = R.drawable.ic_lucide_list_music,
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 0.dp,
+                            showArtworkGlow = false,
+                        )
+                    }
+                },
+            )
             LazyColumn(
                 state = listState,
                 overscrollEffect = null,
@@ -355,86 +380,69 @@ internal fun PlaylistDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val artworkWidth = (maxWidth * 0.38f) - 30.dp
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier.then(
-                                        if (editMode && !playlistState.isSystem && onUpdateCoverImage != null) {
-                                            Modifier.elovaireClickable {
-                                                coverPickerLauncher.launch("image/*")
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                                ) {
-                                    if (!coverUriOverride.isNullOrBlank()) {
-                                        ArtworkImage(
-                                            uri = android.net.Uri.parse(coverUriOverride),
-                                            title = playlistState.name,
-                                            placeholderIconResId = R.drawable.ic_lucide_list_music,
-                                            modifier = Modifier.size(artworkWidth),
-                                            cornerRadius = ElovaireRadii.card,
-                                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(225.dp)
+                                .then(
+                                    if (editMode && !playlistState.isSystem && onUpdateCoverImage != null) {
+                                        Modifier.elovaireClickable {
+                                            coverPickerLauncher.launch("image/*")
+                                        }
                                     } else {
-                                        PlaylistArtworkPreview(
-                                            songs = playlistSongs,
-                                            title = playlistState.name,
-                                            modifier = Modifier.width(artworkWidth),
-                                            placeholderIconSize = 30.dp,
-                                            cornerRadius = 8.dp,
-                                        )
+                                        Modifier
+                                    },
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = playlistState.name,
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = elovaireScaledSp(30f),
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = elovaireScaledSp(34f),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    ) {
+                                        append(formatCountLabel(playlistSongs.size, "track", language))
                                     }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = playlistState.name,
-                                        style = MaterialTheme.typography.displayLarge.copy(
-                                            fontSize = elovaireScaledSp(NOW_PLAYING_TITLE_TEXT_SIZE_SP),
-                                            fontWeight = FontWeight.SemiBold,
-                                            lineHeight = elovaireScaledSp(28f),
+                                    append("  •  ")
+                                    withStyle(
+                                        SpanStyle(
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                            fontWeight = FontWeight.Medium,
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = buildAnnotatedString {
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                            ) {
-                                                append(formatCountLabel(playlistSongs.size, "track", language))
-                                            }
-                                            append("  •  ")
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                            ) {
-                                                append(formatPlaylistDuration(playlistDurationMs, language))
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = elovaireScaledSp(NOW_PLAYING_ARTIST_TEXT_SIZE_SP),
-                                        ),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                                    ) {
+                                        append(formatPlaylistDuration(playlistDurationMs, language))
+                                    }
+                                },
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = elovaireScaledSp(NOW_PLAYING_ARTIST_TEXT_SIZE_SP),
+                                ),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

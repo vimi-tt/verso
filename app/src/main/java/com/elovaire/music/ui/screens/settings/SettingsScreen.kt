@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -189,6 +190,14 @@ internal fun SettingsScreen(
     onToggleListenBrainzScrobble: (Boolean) -> Unit = {},
     onSignOutListenBrainz: () -> Unit = {},
     onClearListenBrainzError: () -> Unit = {},
+    discordRpcState: elovaire.music.droidbeauty.app.data.discord.DiscordRpcAccountState = elovaire.music.droidbeauty.app.data.discord.DiscordRpcAccountState(),
+    onSignInDiscord: (String) -> Unit = {},
+    onToggleDiscordRpc: (Boolean) -> Unit = {},
+    onToggleDiscordTimestamps: (Boolean) -> Unit = {},
+    onToggleDiscordButtons: (Boolean) -> Unit = {},
+    onToggleDiscordShowWhenPaused: (Boolean) -> Unit = {},
+    onSignOutDiscord: () -> Unit = {},
+    onClearDiscordError: () -> Unit = {},
     onSyncYouTubeHistoryChanged: (Boolean) -> Unit = {},
     onExportLibraryJson: () -> String = { "{}" },
     onImportLibraryJson: suspend (String) -> Int = { 0 },
@@ -573,6 +582,382 @@ internal fun SettingsScreen(
                             }
                         },
                     )
+                }
+            }
+
+            item {
+                var showDiscordTokenDialog by remember { mutableStateOf(false) }
+                var showDiscordWebLogin by remember { mutableStateOf(false) }
+                val isPt = appLanguage == AppLanguage.Portuguese
+                val isEs = appLanguage == AppLanguage.Spanish
+                val discordSubtitle = when {
+                    discordRpcState.isLoggedIn -> {
+                        val statusText = if (discordRpcState.isConnected) {
+                            when {
+                                isPt -> "Conectado"
+                                isEs -> "Conectado"
+                                else -> "Connected"
+                            }
+                        } else if (discordRpcState.rpcEnabled) {
+                            when {
+                                isPt -> "Aguardando reprodução"
+                                isEs -> "Esperando reproducción"
+                                else -> "Ready for playback"
+                            }
+                        } else {
+                            when {
+                                isPt -> "Pausado"
+                                isEs -> "En pausa"
+                                else -> "Paused"
+                            }
+                        }
+                        "@${discordRpcState.username} • $statusText"
+                    }
+                    isPt -> "Mostre o que você está ouvindo no seu perfil (Kizzy RPC)"
+                    isEs -> "Muestra lo que estás escuchando en tu perfil (Kizzy RPC)"
+                    else -> "Show what you are listening to on your profile (Kizzy RPC)"
+                }
+                val connectLabel = when {
+                    isPt -> "Conectar"
+                    isEs -> "Conectar"
+                    else -> "Connect"
+                }
+                ModuleCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!discordRpcState.isLoggedIn) {
+                            SettingActionRow(
+                                title = "Discord Rich Presence",
+                                subtitle = discordSubtitle,
+                                actionLabel = connectLabel,
+                                onAction = {
+                                    onClearDiscordError()
+                                    showDiscordTokenDialog = true
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            )
+                        } else {
+                            val displayTitle = discordRpcState.displayName.ifBlank { discordRpcState.username }
+                            SettingToggleRow(
+                                title = "Discord ($displayTitle)",
+                                subtitle = discordSubtitle,
+                                enabled = discordRpcState.rpcEnabled,
+                                onEnabledChanged = onToggleDiscordRpc,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            )
+                            if (discordRpcState.rpcEnabled) {
+                                SettingToggleRow(
+                                    title = when {
+                                        isPt -> "Mostrar tempo da música"
+                                        isEs -> "Mostrar tiempo de la canción"
+                                        else -> "Show track progress"
+                                    },
+                                    subtitle = when {
+                                        isPt -> "Exibe barra de tempo sincronizada no Discord"
+                                        isEs -> "Muestra barra de tiempo sincronizada en Discord"
+                                        else -> "Display live synced playback timestamps on Discord"
+                                    },
+                                    enabled = discordRpcState.showTimestamps,
+                                    onEnabledChanged = onToggleDiscordTimestamps,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                )
+                                SettingToggleRow(
+                                    title = when {
+                                        isPt -> "Mostrar botão de ouvir"
+                                        isEs -> "Mostrar botón para escuchar"
+                                        else -> "Show listen button"
+                                    },
+                                    subtitle = when {
+                                        isPt -> "Adiciona link para YouTube Music quando disponível"
+                                        isEs -> "Añade enlace a YouTube Music cuando esté disponible"
+                                        else -> "Include a YouTube Music link when available"
+                                    },
+                                    enabled = discordRpcState.showButtons,
+                                    onEnabledChanged = onToggleDiscordButtons,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                )
+                                SettingToggleRow(
+                                    title = when {
+                                        isPt -> "Manter ao pausar"
+                                        isEs -> "Mantener en pausa"
+                                        else -> "Show while paused"
+                                    },
+                                    subtitle = when {
+                                        isPt -> "Continua exibindo a música atual mesmo pausada"
+                                        isEs -> "Sigue mostrando la canción actual incluso en pausa"
+                                        else -> "Keep displaying the current track when playback is paused"
+                                    },
+                                    enabled = discordRpcState.showWhenPaused,
+                                    onEnabledChanged = onToggleDiscordShowWhenPaused,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                )
+                            }
+                            val signOutLabel = when {
+                                isPt -> "Sair"
+                                isEs -> "Cerrar sesión"
+                                else -> "Sign out"
+                            }
+                            SettingActionRow(
+                                title = signOutLabel,
+                                subtitle = "",
+                                actionLabel = signOutLabel,
+                                onAction = onSignOutDiscord,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (showDiscordTokenDialog && !discordRpcState.isLoggedIn) {
+                    var token by remember { mutableStateOf("") }
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showDiscordTokenDialog = false },
+                        title = { Text(text = "Discord Rich Presence") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = when {
+                                        isPt -> "Entre com sua conta Discord pelo navegador integrado ou cole seu token manualmente"
+                                        isEs -> "Inicia sesión con tu cuenta de Discord en el navegador integrado o pega tu token manualmente"
+                                        else -> "Sign in with your Discord account in the built-in browser or paste your token manually"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        showDiscordTokenDialog = false
+                                        showDiscordWebLogin = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isPt -> "Entrar com Discord"
+                                            isEs -> "Iniciar sesión con Discord"
+                                            else -> "Sign in with Discord"
+                                        },
+                                    )
+                                }
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = token,
+                                    onValueChange = { token = it },
+                                    label = { Text("Token") },
+                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (!discordRpcState.errorMessage.isNullOrBlank()) {
+                                    Text(
+                                        text = discordRpcState.errorMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                enabled = !discordRpcState.isSigningIn && token.isNotBlank(),
+                                onClick = { onSignInDiscord(token) },
+                            ) {
+                                Text(if (discordRpcState.isSigningIn) "..." else connectLabel)
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { showDiscordTokenDialog = false },
+                            ) {
+                                Text(if (isPt) "Cancelar" else "Cancel")
+                            }
+                        },
+                    )
+                }
+
+                if (showDiscordWebLogin && !discordRpcState.isLoggedIn) {
+                    var webProgress by remember { mutableStateOf(0) }
+                    var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { showDiscordWebLogin = false },
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                                .statusBarsPadding()
+                                .navigationBarsPadding(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = ElovaireSpacing.md, vertical = ElovaireSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
+                            ) {
+                                HeaderIconButton(
+                                    iconResId = R.drawable.ic_lucide_chevron_left,
+                                    contentDescription = elovaire.music.droidbeauty.app.ui.i18n.navigationAccessibilityCopy(appLanguage).back,
+                                    showBackground = false,
+                                    onClick = { showDiscordWebLogin = false },
+                                )
+                                Text(
+                                    text = "Discord",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeaderIconButton(
+                                    iconResId = R.drawable.ic_lucide_refresh_cw,
+                                    contentDescription = when {
+                                        isPt -> "Recarregar"
+                                        isEs -> "Recargar"
+                                        else -> "Reload"
+                                    },
+                                    showBackground = false,
+                                    onClick = { webViewRef?.reload() },
+                                )
+                            }
+                            if (webProgress in 1..99) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { webProgress / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                factory = { ctx ->
+                                    android.webkit.WebView(ctx).apply {
+                                        layoutParams = android.view.ViewGroup.LayoutParams(
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                        setBackgroundColor(android.graphics.Color.parseColor("#313338"))
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.useWideViewPort = true
+                                        settings.loadWithOverviewMode = true
+                                        settings.javaScriptCanOpenWindowsAutomatically = true
+                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                        settings.userAgentString =
+                                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                                        val webView = this
+                                        android.webkit.CookieManager.getInstance().apply {
+                                            setAcceptCookie(true)
+                                            setAcceptThirdPartyCookies(webView, true)
+                                        }
+                                        val captured = java.util.concurrent.atomic.AtomicBoolean(false)
+                                        fun acceptToken(raw: String?) {
+                                            val cleaned = raw
+                                                ?.trim()
+                                                ?.removeSurrounding("\"")
+                                                ?.replace("\\\"", "")
+                                                ?.trim()
+                                                .orEmpty()
+                                            if (
+                                                cleaned.length > 20 &&
+                                                cleaned != "null" &&
+                                                !cleaned.startsWith("Bearer ", ignoreCase = true) &&
+                                                captured.compareAndSet(false, true)
+                                            ) {
+                                                post {
+                                                    showDiscordWebLogin = false
+                                                    onSignInDiscord(cleaned)
+                                                }
+                                            }
+                                        }
+                                        val tokenExtractorJs = """
+                                            (function() {
+                                                try {
+                                                    var t = window.localStorage && window.localStorage.getItem('token');
+                                                    if (t) return t;
+                                                    var iframe = document.createElement('iframe');
+                                                    document.body.appendChild(iframe);
+                                                    var it = iframe.contentWindow && iframe.contentWindow.localStorage && iframe.contentWindow.localStorage.getItem('token');
+                                                    iframe.remove();
+                                                    return it || '';
+                                                } catch (e) { return ''; }
+                                            })();
+                                        """.trimIndent()
+                                        fun tryExtractToken(view: android.webkit.WebView?) {
+                                            if (captured.get() || view == null) return
+                                            view.evaluateJavascript(tokenExtractorJs) { raw ->
+                                                acceptToken(raw)
+                                            }
+                                        }
+                                        webChromeClient = object : android.webkit.WebChromeClient() {
+                                            override fun onProgressChanged(view: android.webkit.WebView?, newProgress: Int) {
+                                                webProgress = newProgress
+                                            }
+                                        }
+                                        webViewClient = object : android.webkit.WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                view: android.webkit.WebView?,
+                                                request: android.webkit.WebResourceRequest?,
+                                            ): Boolean {
+                                                val targetUrl = request?.url?.toString().orEmpty()
+                                                return if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
+                                                    false
+                                                } else {
+                                                    true
+                                                }
+                                            }
+
+                                            override fun shouldInterceptRequest(
+                                                view: android.webkit.WebView?,
+                                                request: android.webkit.WebResourceRequest?,
+                                            ): android.webkit.WebResourceResponse? {
+                                                if (!captured.get() && request != null) {
+                                                    val host = request.url?.host.orEmpty()
+                                                    val path = request.url?.path.orEmpty()
+                                                    if (host.endsWith("discord.com") && path.startsWith("/api/")) {
+                                                        val auth = request.requestHeaders["Authorization"]
+                                                            ?: request.requestHeaders["authorization"]
+                                                        if (!auth.isNullOrBlank()) {
+                                                            acceptToken(auth)
+                                                        }
+                                                    }
+                                                }
+                                                return super.shouldInterceptRequest(view, request)
+                                            }
+
+                                            override fun doUpdateVisitedHistory(
+                                                view: android.webkit.WebView?,
+                                                url: String?,
+                                                isReload: Boolean,
+                                            ) {
+                                                super.doUpdateVisitedHistory(view, url, isReload)
+                                                if (url != null && (url.contains("/channels") || url.contains("/app"))) {
+                                                    tryExtractToken(view)
+                                                }
+                                            }
+
+                                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                                                super.onPageFinished(view, url)
+                                                if (url != null && (url.contains("/channels") || url.contains("/app"))) {
+                                                    tryExtractToken(view)
+                                                }
+                                            }
+                                        }
+                                        webViewRef = this
+                                        loadUrl("https://discord.com/login")
+                                    }
+                                },
+                                onRelease = { view ->
+                                    if (webViewRef === view) webViewRef = null
+                                    view.stopLoading()
+                                    view.destroy()
+                                },
+                            )
+                        }
+                    }
                 }
             }
 

@@ -34,6 +34,8 @@ internal fun RootRouteGraph(
     listeningStatsStore: elovaire.music.droidbeauty.app.data.youtube.ListeningStatsStore,
     lastFmClient: elovaire.music.droidbeauty.app.data.youtube.LastFmClient,
     listenBrainzClient: elovaire.music.droidbeauty.app.data.youtube.ListenBrainzClient,
+    discordPresenceClient: elovaire.music.droidbeauty.app.data.discord.DiscordPresenceClient,
+    spotifyClient: elovaire.music.droidbeauty.app.data.spotify.SpotifyPlaylistClient? = null,
     onExportLibraryJson: () -> String = { "{}" },
     onImportLibraryJson: suspend (String) -> Int = { 0 },
     onImportPlaylistLink: suspend (String, String?) -> Int = { _, _ -> 0 },
@@ -47,9 +49,11 @@ internal fun RootRouteGraph(
     modifier: Modifier = Modifier,
 ) {
     val rootContext = androidx.compose.ui.platform.LocalContext.current
-    val spotifyClient = remember(rootContext) {
+    val resolvedSpotifyClient = spotifyClient ?: remember(rootContext) {
         elovaire.music.droidbeauty.app.data.spotify.SpotifyPlaylistClient(rootContext)
     }
+    @Suppress("NAME_SHADOWING")
+    val spotifyClient = resolvedSpotifyClient
     RootNavigationHost(
         navState = navState,
         motionTransitions = motionTransitions,
@@ -388,12 +392,17 @@ internal fun RootRouteGraph(
                         routeActions.openPlaylist(existing.id, ExpandOrigin())
                         true
                     } else {
-                        val tracks = spotifyClient.fetchPlaylistTracks(summary.id)
+                        val tracks = spotifyClient.fetchPlaylistTracks(
+                            playlistId = summary.id,
+                            playlistName = summary.name,
+                            expectedTrackCount = summary.trackCount,
+                        )
                         val createdId = onImportSpotifyPlaylist(summary.name, summary.coverUrl, tracks)
                         if (createdId != null) {
                             routeActions.openPlaylist(createdId, ExpandOrigin())
                             true
                         } else {
+                            spotifyClient.updateImportProgress(null)
                             false
                         }
                     }
@@ -776,6 +785,7 @@ internal fun RootRouteGraph(
             val downloadsState by youTubeDownloadManager.state.collectAsStateWithLifecycle()
             val lastFmState by lastFmClient.state.collectAsStateWithLifecycle()
             val listenBrainzState by listenBrainzClient.state.collectAsStateWithLifecycle()
+            val discordRpcState by discordPresenceClient.state.collectAsStateWithLifecycle()
             val context = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var musicCacheSizeBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -834,6 +844,14 @@ internal fun RootRouteGraph(
                 onToggleListenBrainzScrobble = listenBrainzClient::setScrobbleEnabled,
                 onSignOutListenBrainz = listenBrainzClient::signOut,
                 onClearListenBrainzError = listenBrainzClient::clearError,
+                discordRpcState = discordRpcState,
+                onSignInDiscord = discordPresenceClient::signInWithToken,
+                onToggleDiscordRpc = discordPresenceClient::setRpcEnabled,
+                onToggleDiscordTimestamps = discordPresenceClient::setShowTimestamps,
+                onToggleDiscordButtons = discordPresenceClient::setShowButtons,
+                onToggleDiscordShowWhenPaused = discordPresenceClient::setShowWhenPaused,
+                onSignOutDiscord = discordPresenceClient::signOut,
+                onClearDiscordError = discordPresenceClient::clearError,
                 onSyncYouTubeHistoryChanged = youTubeCatalog::setSyncPlaybackHistoryToYouTube,
                 onExportLibraryJson = onExportLibraryJson,
                 onImportLibraryJson = onImportLibraryJson,
@@ -847,6 +865,7 @@ internal fun RootRouteGraph(
             val downloadsState by youTubeDownloadManager.state.collectAsStateWithLifecycle()
             val lastFmState by lastFmClient.state.collectAsStateWithLifecycle()
             val listenBrainzState by listenBrainzClient.state.collectAsStateWithLifecycle()
+            val discordRpcState by discordPresenceClient.state.collectAsStateWithLifecycle()
             val context = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var musicCacheSizeBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -905,6 +924,14 @@ internal fun RootRouteGraph(
                 onToggleListenBrainzScrobble = listenBrainzClient::setScrobbleEnabled,
                 onSignOutListenBrainz = listenBrainzClient::signOut,
                 onClearListenBrainzError = listenBrainzClient::clearError,
+                discordRpcState = discordRpcState,
+                onSignInDiscord = discordPresenceClient::signInWithToken,
+                onToggleDiscordRpc = discordPresenceClient::setRpcEnabled,
+                onToggleDiscordTimestamps = discordPresenceClient::setShowTimestamps,
+                onToggleDiscordButtons = discordPresenceClient::setShowButtons,
+                onToggleDiscordShowWhenPaused = discordPresenceClient::setShowWhenPaused,
+                onSignOutDiscord = discordPresenceClient::signOut,
+                onClearDiscordError = discordPresenceClient::clearError,
                 onSyncYouTubeHistoryChanged = youTubeCatalog::setSyncPlaybackHistoryToYouTube,
                 onExportLibraryJson = onExportLibraryJson,
                 onImportLibraryJson = onImportLibraryJson,
