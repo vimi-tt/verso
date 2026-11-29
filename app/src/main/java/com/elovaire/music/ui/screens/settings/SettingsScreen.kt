@@ -774,9 +774,14 @@ internal fun SettingsScreen(
                 }
 
                 if (showDiscordWebLogin && !discordRpcState.isLoggedIn) {
+                    var webProgress by remember { mutableStateOf(0) }
+                    var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
                     androidx.compose.ui.window.Dialog(
                         onDismissRequest = { showDiscordWebLogin = false },
-                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
                     ) {
                         Column(
                             modifier = Modifier
@@ -804,6 +809,25 @@ internal fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f),
                                 )
+                                HeaderIconButton(
+                                    iconResId = R.drawable.ic_lucide_refresh_cw,
+                                    contentDescription = when {
+                                        isPt -> "Recarregar"
+                                        isEs -> "Recargar"
+                                        else -> "Reload"
+                                    },
+                                    showBackground = false,
+                                    onClick = { webViewRef?.reload() },
+                                )
+                            }
+                            if (webProgress in 1..99) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { webProgress / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
                             androidx.compose.ui.viewinterop.AndroidView(
                                 modifier = Modifier
@@ -811,10 +835,43 @@ internal fun SettingsScreen(
                                     .weight(1f),
                                 factory = { ctx ->
                                     android.webkit.WebView(ctx).apply {
+                                        layoutParams = android.view.ViewGroup.LayoutParams(
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                        setBackgroundColor(android.graphics.Color.parseColor("#313338"))
                                         settings.javaScriptEnabled = true
                                         settings.domStorageEnabled = true
-                                        settings.databaseEnabled = true
-                                        var captured = false
+                                        settings.useWideViewPort = true
+                                        settings.loadWithOverviewMode = true
+                                        settings.javaScriptCanOpenWindowsAutomatically = true
+                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                        settings.userAgentString =
+                                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                                        android.webkit.CookieManager.getInstance().apply {
+                                            setAcceptCookie(true)
+                                            setAcceptThirdPartyCookies(this@apply, true)
+                                        }
+                                        val captured = java.util.concurrent.atomic.AtomicBoolean(false)
+                                        fun acceptToken(raw: String?) {
+                                            val cleaned = raw
+                                                ?.trim()
+                                                ?.removeSurrounding("\"")
+                                                ?.replace("\\\"", "")
+                                                ?.trim()
+                                                .orEmpty()
+                                            if (
+                                                cleaned.length > 20 &&
+                                                cleaned != "null" &&
+                                                !cleaned.startsWith("Bearer ", ignoreCase = true) &&
+                                                captured.compareAndSet(false, true)
+                                            ) {
+                                                post {
+                                                    showDiscordWebLogin = false
+                                                    onSignInDiscord(cleaned)
+                                                }
+                                            }
+                                        }
                                         val tokenExtractorJs = """
                                             (function() {
                                                 try {
@@ -828,29 +885,74 @@ internal fun SettingsScreen(
                                                 } catch (e) { return ''; }
                                             })();
                                         """.trimIndent()
+                                        fun tryExtractToken(view: android.webkit.WebView?) {
+                                            if (captured.get() || view == null) return
+                                            view.evaluateJavascript(tokenExtractorJs) { raw ->
+                                                acceptToken(raw)
+                                            }
+                                        }
+                                        webChromeClient = object : android.webkit.WebChromeClient() {
+                                            override fun onProgressChanged(view: android.webkit.WebView?, newProgress: Int) {
+                                                webProgress = newProgress
+                                            }
+                                        }
                                         webViewClient = object : android.webkit.WebViewClient() {
-                                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-                                                super.onPageFinished(view, url)
-                                                if (captured || view == null) return
-                                                if (url != null && url.contains("discord.com/channels")) {
-                                                    view.evaluateJavascript(tokenExtractorJs) { raw ->
-                                                        val cleaned = raw
-                                                            ?.trim()
-                                                            ?.removeSurrounding("\"")
-                                                            ?.replace("\\\"", "")
-                                                            ?.trim()
-                                                            .orEmpty()
-                                                        if (cleaned.length > 20 && cleaned != "null" && !captured) {
-                                                            captured = true
-                                                            showDiscordWebLogin = false
-                                                            onSignInDiscord(cleaned)
+                                            override fun shouldOverrideUrlLoading(
+                                                view: android.webkit.WebView?,
+                                                request: android.webkit.WebResourceRequest?,
+                                            ): Boolean {
+                                                val targetUrl = request?.url?.toString().orEmpty()
+                                                return if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
+                                                    false
+                                                } else {
+                                                    true
+                                                }
+                                            }
+
+                                            override fun shouldInterceptRequest(
+                                                view: android.webkit.WebView?,
+                                                request: android.webkit.WebResourceRequest?,
+                                            ): android.webkit.WebResourceResponse? {
+                                                if (!captured.get() && request != null) {
+                                                    val host = request.url?.host.orEmpty()
+                                                    val path = request.url?.path.orEmpty()
+                                                    if (host.endsWith("discord.com") && path.startsWith("/api/")) {
+                                                        val auth = request.requestHeaders["Authorization"]
+                                                            ?: request.requestHeaders["authorization"]
+                                                        if (!auth.isNullOrBlank()) {
+                                                            acceptToken(auth)
                                                         }
                                                     }
                                                 }
+                                                return super.shouldInterceptRequest(view, request)
+                                            }
+
+                                            override fun doUpdateVisitedHistory(
+                                                view: android.webkit.WebView?,
+                                                url: String?,
+                                                isReload: Boolean,
+                                            ) {
+                                                super.doUpdateVisitedHistory(view, url, isReload)
+                                                if (url != null && (url.contains("/channels") || url.contains("/app"))) {
+                                                    tryExtractToken(view)
+                                                }
+                                            }
+
+                                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                                                super.onPageFinished(view, url)
+                                                if (url != null && (url.contains("/channels") || url.contains("/app"))) {
+                                                    tryExtractToken(view)
+                                                }
                                             }
                                         }
+                                        webViewRef = this
                                         loadUrl("https://discord.com/login")
                                     }
+                                },
+                                onRelease = { view ->
+                                    if (webViewRef === view) webViewRef = null
+                                    view.stopLoading()
+                                    view.destroy()
                                 },
                             )
                         }
