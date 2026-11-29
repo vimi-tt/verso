@@ -670,8 +670,31 @@ internal fun SpotifyPlaylistsModal(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val progress = state.importProgress?.takeIf {
+                                        isImporting && (it.playlistId.isBlank() || it.playlistId == playlist.id)
+                                    }
                                     val meta = if (isImporting) {
-                                        importingLabel
+                                        if (progress != null && progress.total > 0) {
+                                            when (progress.stage) {
+                                                elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.FetchingTracks -> when (language) {
+                                                    AppLanguage.Portuguese -> "Carregando faixas (${progress.current}/${progress.total})..."
+                                                    AppLanguage.Spanish -> "Cargando canciones (${progress.current}/${progress.total})..."
+                                                    else -> "Fetching tracks (${progress.current}/${progress.total})..."
+                                                }
+                                                elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.MatchingTracks -> when (language) {
+                                                    AppLanguage.Portuguese -> "Importando (${progress.current}/${progress.total})..."
+                                                    AppLanguage.Spanish -> "Importando (${progress.current}/${progress.total})..."
+                                                    else -> "Importing (${progress.current}/${progress.total})..."
+                                                }
+                                                elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.Saving -> when (language) {
+                                                    AppLanguage.Portuguese -> "Salvando playlist..."
+                                                    AppLanguage.Spanish -> "Guardando playlist..."
+                                                    else -> "Saving playlist..."
+                                                }
+                                            }
+                                        } else {
+                                            importingLabel
+                                        }
                                     } else {
                                         buildString {
                                             if (playlist.trackCount > 0) {
@@ -692,6 +715,19 @@ internal fun SpotifyPlaylistsModal(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (progress != null && progress.total > 0) {
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = {
+                                                (progress.current.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(ElovaireRadii.pill)),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        )
+                                    }
                                 }
                                 if (isImporting) {
                                     CircularProgressIndicator(

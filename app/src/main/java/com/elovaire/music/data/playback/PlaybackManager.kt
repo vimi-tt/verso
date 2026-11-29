@@ -2005,16 +2005,24 @@ internal class PlaybackManager internal constructor(
         if (currentSong()?.mediaKind == elovaire.music.droidbeauty.app.domain.model.AudioMediaKind.Audiobook ||
             queue[nextIndex].mediaKind == elovaire.music.droidbeauty.app.domain.model.AudioMediaKind.Audiobook
         ) return
+        val outgoing = currentSong() ?: return
+        val incoming = queue[nextIndex]
+        val advanced = CrossfadeAdvancedSettings.state.value
+        if (shouldSkipCrossfadeForAlbumTransition(outgoing, incoming, advanced.preserveAlbumGapless)) {
+            return
+        }
         crossfadeController.prepare(
             primary = player,
             queue = queue,
             nextQueueIndex = nextIndex,
-            outgoingSong = currentSong() ?: return,
-            incomingSong = queue[nextIndex],
-            outgoingGain = effectivePlayerGain(currentSong()),
-            incomingGain = effectivePlayerGain(queue[nextIndex]),
+            outgoingSong = outgoing,
+            incomingSong = incoming,
+            outgoingGain = effectivePlayerGain(outgoing),
+            incomingGain = effectivePlayerGain(incoming),
             fadeDurationMs = crossfadeDurationMs,
             silenceLevelDb = crossfadeSilenceThresholdDb,
+            curve = advanced.curve,
+            smartAutoMix = advanced.smartAutoMix,
         )
     }
 

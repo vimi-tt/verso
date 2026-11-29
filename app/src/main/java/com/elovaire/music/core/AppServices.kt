@@ -237,6 +237,18 @@ internal class AppServices(
     val listenBrainzClient: elovaire.music.droidbeauty.app.data.youtube.ListenBrainzClient
         get() = listenBrainzClientDelegate.value
 
+    private val discordPresenceClientDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        elovaire.music.droidbeauty.app.data.discord.DiscordPresenceClient(
+            context = applicationContext,
+            okHttpClient = youTubeStreamClientDelegate.value.okHttpClient,
+            scope = optionalScope,
+            ioDispatcher = appDispatchers.io,
+            nowMs = AndroidAppClock::wallTimeMs,
+        )
+    }
+    val discordPresenceClient: elovaire.music.droidbeauty.app.data.discord.DiscordPresenceClient
+        get() = discordPresenceClientDelegate.value
+
     private val importedPlaylistStoreDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         elovaire.music.droidbeauty.app.data.settings.ImportedPlaylistStore(applicationContext)
     }
@@ -561,6 +573,28 @@ internal class AppServices(
         startupCoordinator.startPlayback()
         portableUserDataBackupRuntime.start()
         playbackTrackingCoordinatorDelegate.value.start()
+        elovaire.music.droidbeauty.app.data.playback.CrossfadeAdvancedSettings.init(applicationContext)
+        startDiscordPresenceObserver()
+    }
+
+    private fun startDiscordPresenceObserver() {
+        optionalScope.launch(appDispatchers.default) {
+            combine(
+                playbackManager.state,
+                playbackManager.progressState,
+            ) { playback, progress ->
+                Triple(playback.currentSong, playback.isPlaying, progress)
+            }.collect { (song, isPlaying, progress) ->
+                if (discordPresenceClientDelegate.isInitialized() || discordPresenceClient.state.value.isLoggedIn) {
+                    discordPresenceClient.updatePlayback(
+                        song = song,
+                        isPlaying = isPlaying,
+                        positionMs = progress.positionMs,
+                        durationMs = progress.durationMs,
+                    )
+                }
+            }
+        }
     }
 
     internal fun onWidgetProvidersChanged() {

@@ -28,3 +28,6 @@
     public <init>();
 }
 -keep class elovaire.music.droidbeauty.app.widget.** { *; }
+
+# Keep Kizzy Discord Gateway / Rich Presence @Serializable wire models.
+-keep class com.elovaire.kizzy.entities.** { *; }

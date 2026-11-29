@@ -36,12 +36,51 @@ internal fun equalPowerCrossfadeEnvelope(progress: Float): Pair<Float, Float> {
     return cos(angle) to sin(angle)
 }
 
+internal fun crossfadeEnvelope(
+    progress: Float,
+    curve: CrossfadeCurve = CrossfadeCurve.EqualPower,
+): Pair<Float, Float> {
+    val t = progress.coerceIn(0f, 1f)
+    return when (curve) {
+        CrossfadeCurve.EqualPower -> equalPowerCrossfadeEnvelope(t)
+        CrossfadeCurve.SmoothSCurve -> {
+            // Cosine S-curve: zero slope at start & end for ultra-transparent transitions
+            val s = 0.5f * (1f - cos(t * PI.toFloat()))
+            val angle = s * (PI.toFloat() / 2f)
+            cos(angle) to sin(angle)
+        }
+        CrossfadeCurve.Linear -> (1f - t) to t
+        CrossfadeCurve.DjExponential -> {
+            // DJ mixer profile: holds outgoing energy longer while bringing incoming track up decisively
+            val outGain = (1f - t * t).coerceIn(0f, 1f)
+            val inGain = kotlin.math.sqrt(t).coerceIn(0f, 1f)
+            outGain to inGain
+        }
+    }
+}
+
+internal fun shouldSkipCrossfadeForAlbumTransition(
+    outgoing: Song,
+    incoming: Song,
+    preserveAlbumGapless: Boolean,
+): Boolean {
+    if (!preserveAlbumGapless) return false
+    val sameAlbumId = outgoing.albumId > 0L && outgoing.albumId == incoming.albumId
+    val sameAlbumName = outgoing.album.isNotBlank() &&
+        outgoing.album.equals(incoming.album, ignoreCase = true) &&
+        outgoing.artist.equals(incoming.artist, ignoreCase = true)
+    if (!sameAlbumId && !sameAlbumName) return false
+    if (outgoing.trackNumber <= 0 || incoming.trackNumber <= 0) return false
+    val sameDisc = outgoing.discNumber == incoming.discNumber
+    return sameDisc && incoming.trackNumber == outgoing.trackNumber + 1
+}
+
 internal object CrossfadeDurationPolicy {
     const val MIN_DURATION_MS = 1_000L
     const val DEFAULT_DURATION_MS = 3_000L
     const val MAX_DURATION_MS = 12_000L
-    const val SETTINGS_MIN_DURATION_MS = 2_000L
-    const val SETTINGS_MAX_DURATION_MS = 5_000L
+    const val SETTINGS_MIN_DURATION_MS = 1_000L
+    const val SETTINGS_MAX_DURATION_MS = 12_000L
     const val SETTINGS_STEP_MS = 500L
 
     fun sanitize(durationMs: Long): Long = durationMs.coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
@@ -84,6 +123,8 @@ internal class PlaybackCrossfadeController(
     private var currentCue: CrossfadeCue? = null
     private var configuredFadeDurationMs = CrossfadeDurationPolicy.DEFAULT_DURATION_MS
     private var configuredSilenceLevelDb = CrossfadeSilencePolicy.BASE_LEVEL_DB
+    private var configuredCurve: CrossfadeCurve = CrossfadeCurve.EqualPower
+    private var configuredSmartAutoMix: Boolean = true
     private var plan: CrossfadeTransitionPlan? = null
     private var fadeDurationMs = CrossfadeDurationPolicy.DEFAULT_DURATION_MS
     private var fadeStartedAtElapsedMs = 0L
@@ -100,7 +141,7 @@ internal class PlaybackCrossfadeController(
             val elapsed = clock.elapsedTimeMs() - fadeStartedAtElapsedMs
             val progress = (elapsed.toFloat() / fadeDurationMs.coerceAtLeast(1L))
                 .coerceIn(0f, 1f)
-            val (outgoingEnvelope, incomingEnvelope) = equalPowerCrossfadeEnvelope(progress)
+            val (outgoingEnvelope, incomingEnvelope) = crossfadeEnvelope(progress, configuredCurve)
             outgoingPlayer.volume = (outgoingGain * outgoingEnvelope).coerceIn(0f, 1f)
             incomingPlayer.volume = (incomingGain * incomingEnvelope).coerceIn(0f, 1f)
             if (progress >= 1f) {
@@ -122,6 +163,8 @@ internal class PlaybackCrossfadeController(
         incomingGain: Float,
         fadeDurationMs: Long = CrossfadeDurationPolicy.DEFAULT_DURATION_MS,
         silenceLevelDb: Float = CrossfadeSilencePolicy.BASE_LEVEL_DB,
+        curve: CrossfadeCurve = CrossfadeCurve.EqualPower,
+        smartAutoMix: Boolean = true,
     ) {
         if (state != CrossfadeState.Idle || queue.isEmpty() || nextQueueIndex !in queue.indices) return
         val durationMs = primary.duration.takeIf { it > 0L } ?: outgoingSong.durationMs
@@ -129,6 +172,8 @@ internal class PlaybackCrossfadeController(
 
         configuredFadeDurationMs = CrossfadeDurationPolicy.sanitize(fadeDurationMs)
         configuredSilenceLevelDb = CrossfadeSilencePolicy.sanitizeLevelDb(silenceLevelDb)
+        configuredCurve = curve
+        configuredSmartAutoMix = smartAutoMix
         val token = ++transitionToken
         state = CrossfadeState.Analyzing
         outgoing = primary
@@ -142,7 +187,7 @@ internal class PlaybackCrossfadeController(
         currentCue = null
         logDebug(
             "prepare crossfade_enabled=true configured_duration_ms=$configuredFadeDurationMs " +
-                "configured_silence_db=$configuredSilenceLevelDb",
+                "configured_silence_db=$configuredSilenceLevelDb curve=$configuredCurve smart=$configuredSmartAutoMix",
         )
         scheduleAnalysis(token)
     }
@@ -336,7 +381,15 @@ internal class PlaybackCrossfadeController(
         val outgoingPlayer = outgoing ?: return cancel()
         val transitionPlan = plan ?: return cancel()
         val currentPositionMs = outgoingPlayer.currentPosition.coerceAtLeast(0L)
-        val prewarmPositionMs = (transitionPlan.fadeStartMs - CrossfadeCuePolicy.PREWARM_LEAD_MS)
+        val isRemoteIncoming = incomingSong?.uri?.scheme?.lowercase().let { scheme ->
+            scheme == "youtube" || scheme == "http" || scheme == "https" || scheme == "smb" || scheme == "webdav"
+        }
+        val prewarmLeadMs = if (isRemoteIncoming) {
+            REMOTE_PREWARM_LEAD_MS
+        } else {
+            CrossfadeCuePolicy.PREWARM_LEAD_MS
+        }
+        val prewarmPositionMs = (transitionPlan.fadeStartMs - prewarmLeadMs)
             .coerceAtLeast(currentPositionMs)
         val delayMs = (prewarmPositionMs - currentPositionMs).coerceAtLeast(0L)
         prewarmRunnable?.let(handler::removeCallbacks)
@@ -497,8 +550,14 @@ internal class PlaybackCrossfadeController(
         if (BuildConfig.DEBUG) Log.d(TAG, message)
     }
 
+    fun updateAdvancedConfig(curve: CrossfadeCurve, smartAutoMix: Boolean) {
+        configuredCurve = curve
+        configuredSmartAutoMix = smartAutoMix
+    }
+
     private companion object {
-        const val FRAME_INTERVAL_MS = 16L
+        const val FRAME_INTERVAL_MS = 8L
+        const val REMOTE_PREWARM_LEAD_MS = 14_000L
         const val TAG = "PlaybackCrossfade"
         val READY_STATES = setOf(
             CrossfadeState.Ready,

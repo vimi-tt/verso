@@ -2616,6 +2616,7 @@ internal fun ArtistDetailScreen(
         ) {
             item("artist_hero") {
                 ArtistHeroHeader(
+                    listState = listState,
                     artistName = normalizedArtist,
                     subtitle = buildArtistScreenSubtitle(
                         songCount = artistSongs.size,
@@ -3017,6 +3018,7 @@ private const val ARTIST_TOP_SONG_LIMIT = 5
 
 @Composable
 private fun ArtistHeroHeader(
+    listState: LazyListState,
     artistName: String,
     subtitle: String,
     backdropState: ArtistBackdropState,
@@ -3031,7 +3033,6 @@ private fun ArtistHeroHeader(
     } ?: localArtworkUri
     val backdropImage = rememberArtworkBitmap(sourceUri, size = 1024).value
     val gradient = rememberArtworkGradient(sourceUri).value
-    val paletteAccent = rememberAnimatedArtistPaletteAccent(sourceUri)
     val heroHazeState = rememberHazeState()
     var displayedBackdropImage by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(artistName, backdropImage, sourceUri) {
@@ -3040,87 +3041,76 @@ private fun ArtistHeroHeader(
             sourceUri == null -> displayedBackdropImage = null
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(400.dp)
-            .clip(
-                RoundedCornerShape(
-                    bottomStart = ElovaireRadii.dialog,
-                    bottomEnd = ElovaireRadii.dialog,
-                ),
-            )
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .hazeSource(heroHazeState, zIndex = -1f),
-        ) {
-            ArtistHeroBackdrop(
-                image = displayedBackdropImage,
-                gradient = gradient,
-            )
+    AppleStyleMediaHero(
+        listState = listState,
+        artworkUri = sourceUri,
+        title = artistName,
+        heroHeight = 440.dp,
+        topScrimAlpha = 0.44f,
+        artworkContent = {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.48f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.84f),
-                            ),
-                        ),
-                    ),
-            )
-            ArtistHeroAccentGradient(accent = paletteAccent)
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = ElovaireSpacing.screenHorizontalPadding, end = ElovaireSpacing.screenHorizontalPadding, bottom = ElovaireSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.md),
-        ) {
-            Text(
-                text = localizedArtistName(artistName, LocalAppLanguage.current),
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = elovaireScaledSp(34f),
-                    lineHeight = MaterialTheme.typography.displayLarge.lineHeight * 0.88f,
-                ),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .hazeSource(heroHazeState, zIndex = -1f),
             ) {
-                AlbumHeaderPlayButton(
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    backgroundColor = MaterialTheme.colorScheme.primary,
-                    onClick = onPlay,
-                )
-                ArtistShuffleButton(
-                    enabled = enabled,
-                    hazeState = heroHazeState,
-                    onClick = onShuffle,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = Color.White.copy(alpha = 0.78f),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ArtistHeroBackdrop(
+                    image = displayedBackdropImage,
+                    gradient = gradient,
                 )
             }
-        }
-    }
+        },
+        overlayContent = {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(
+                        start = ElovaireSpacing.screenHorizontalPadding,
+                        end = ElovaireSpacing.screenHorizontalPadding,
+                        bottom = ElovaireSpacing.md,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.md),
+            ) {
+                Text(
+                    text = localizedArtistName(artistName, LocalAppLanguage.current),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = elovaireScaledSp(36f),
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = MaterialTheme.typography.displayLarge.lineHeight * 0.88f,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AlbumHeaderPlayButton(
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        backgroundColor = MaterialTheme.colorScheme.primary,
+                        onClick = onPlay,
+                    )
+                    ArtistShuffleButton(
+                        enabled = enabled,
+                        hazeState = heroHazeState,
+                        onClick = onShuffle,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = readableSecondaryTextColor(),
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

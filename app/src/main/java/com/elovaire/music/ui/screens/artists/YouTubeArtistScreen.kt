@@ -183,103 +183,72 @@ internal fun YouTubeArtistScreen(
             else -> {
                 val page = requireNotNull(artistPage)
                 val playableSongs = page.allSongs.ifEmpty { page.topSongs }
-                val bgColor = MaterialTheme.colorScheme.background
-                val paletteAccent by rememberArtworkPaletteAccent(page.bannerUri)
-                val accentColor = paletteAccent ?: MaterialTheme.colorScheme.primary
-                val headerAccent = accentColor
-                    .copy(alpha = 0.68f)
-                    .compositeOver(bgColor)
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(470.dp),
-                    ) {
-                        if (page.bannerUri != null) {
-                            ArtworkImage(
-                                uri = page.bannerUri,
-                                title = page.name,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .blur(64.dp)
-                                    .alpha(0.38f),
-                                cornerRadius = 0.dp,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to headerAccent.copy(alpha = 0.92f),
-                                        0.52f to headerAccent.copy(alpha = 0.48f),
-                                        0.84f to bgColor.copy(alpha = 0.90f),
-                                        1.0f to bgColor,
-                                    ),
-                                ),
-                        )
-                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .ensureSingleItemRubberBand(listState),
                         contentPadding = PaddingValues(
-                            top = topBarOccupiedHeight() + 18.dp,
+                            top = 0.dp,
                             bottom = bottomPadding + 28.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.xl),
                     ) {
                     item(key = "yt_artist_editorial_header") {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = ElovaireSpacing.screenHorizontalPadding),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.md),
                         ) {
-                            Surface(
-                                modifier = Modifier.size(236.dp),
-                                shape = RoundedCornerShape(ElovaireRadii.module),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                                shadowElevation = 24.dp,
-                                tonalElevation = 0.dp,
-                            ) {
-                                ArtworkImage(
-                                    uri = page.bannerUri,
-                                    title = page.name,
-                                    modifier = Modifier.fillMaxSize(),
-                                    cornerRadius = ElovaireRadii.module,
-                                    showArtworkGlow = true,
-                                )
-                            }
+                            AppleStyleMediaHero(
+                                listState = listState,
+                                artworkUri = page.bannerUri,
+                                title = page.name,
+                                heroHeight = 430.dp,
+                                topScrimAlpha = 0.44f,
+                                overlayContent = {
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(
+                                                horizontal = ElovaireSpacing.screenHorizontalPadding,
+                                                vertical = ElovaireSpacing.sm,
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = page.name,
+                                            style = MaterialTheme.typography.displayLarge.copy(
+                                                fontSize = elovaireScaledSp(34f),
+                                                fontWeight = FontWeight.Bold,
+                                                lineHeight = elovaireScaledSp(38f),
+                                                letterSpacing = (-0.5).sp,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        page.monthlyAudience?.takeIf(String::isNotBlank)?.let { audience ->
+                                            Text(
+                                                text = audience,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                color = readableSecondaryTextColor(),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
                             Column(
+                                modifier = Modifier.padding(horizontal = ElovaireSpacing.screenHorizontalPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = page.name,
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = elovaireScaledSp(30f),
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = elovaireScaledSp(34f),
-                                        letterSpacing = (-0.5).sp,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                page.monthlyAudience?.takeIf(String::isNotBlank)?.let { audience ->
-                                    Text(
-                                        text = audience,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = readableSecondaryTextColor(),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                    )
-                                }
                                 if (accountState.isLoggedIn) {
                                     val isFollowing = subscriptionOverride ?: (
                                         page.isSubscribed ||

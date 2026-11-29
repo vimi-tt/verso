@@ -18,4 +18,5 @@ dependencyResolutionManagement {
 rootProject.name = "Elovaire Music"
 include(":app")
 include(":core:innertube")
+include(":core:kizzy")
 include(":macrobenchmark")

@@ -257,36 +257,14 @@ internal fun YouTubeCollectionScreen(
             .fillMaxSize()
             .background(bgColor),
     ) {
-        // Editorial dynamic color atmosphere extracted from the cover artwork
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(460.dp),
-        ) {
-            if (resolvedArtUri != null) {
-                ArtworkImage(
-                    uri = resolvedArtUri,
-                    title = resolvedTitle,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(56.dp)
-                        .alpha(0.32f),
-                    cornerRadius = 0.dp,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to headerAccent.copy(alpha = 0.92f),
-                            0.55f to headerAccent.copy(alpha = 0.45f),
-                            0.85f to bgColor.copy(alpha = 0.88f),
-                            1.0f to bgColor,
-                        ),
-                    ),
-            )
-        }
+        // Full-bleed Apple Music–style editorial hero artwork
+        AppleStyleMediaHero(
+            listState = listState,
+            artworkUri = resolvedArtUri,
+            title = resolvedTitle,
+            heroHeight = 430.dp,
+            topScrimAlpha = 0.42f,
+        )
 
         LazyColumn(
             state = listState,
@@ -301,17 +279,6 @@ internal fun YouTubeCollectionScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            if (songs.isNotEmpty()) {
-                item(key = "yt_collection_search") {
-                    CollectionFilterSearchBar(
-                        query = searchQuery,
-                        placeholder = commonCopy.search,
-                        clearCd = elovaire.music.droidbeauty.app.ui.i18n.searchCopy(language).clearSearch,
-                        onQueryChange = { searchQuery = it },
-                    )
-                }
-            }
-
             item(key = "yt_collection_header") {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -320,7 +287,8 @@ internal fun YouTubeCollectionScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(204.dp)
+                            .fillMaxWidth()
+                            .height(230.dp)
                             .then(
                                 if (canEditYouTubePlaylist && editMode) {
                                     Modifier.elovaireClickable(enabled = !isUploadingThumbnail) {
@@ -330,19 +298,13 @@ internal fun YouTubeCollectionScreen(
                                     Modifier
                                 },
                             ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        ArtworkImage(
-                            uri = resolvedArtUri,
-                            title = resolvedTitle,
-                            modifier = Modifier.fillMaxSize(),
-                            cornerRadius = 16.dp,
-                            showArtworkGlow = true,
-                        )
                         if (isUploadingThumbnail) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(ElovaireRadii.pill))
                                     .background(Color.Black.copy(alpha = 0.45f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -417,6 +379,14 @@ internal fun YouTubeCollectionScreen(
             }
 
             if (songs.isNotEmpty()) {
+                item(key = "yt_collection_search") {
+                    CollectionFilterSearchBar(
+                        query = searchQuery,
+                        placeholder = commonCopy.search,
+                        clearCd = elovaire.music.droidbeauty.app.ui.i18n.searchCopy(language).clearSearch,
+                        onQueryChange = { searchQuery = it },
+                    )
+                }
                 item(key = "yt_collection_actions") {
                     Row(
                         modifier = Modifier

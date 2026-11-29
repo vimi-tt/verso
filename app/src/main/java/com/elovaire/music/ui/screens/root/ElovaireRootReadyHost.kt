@@ -190,6 +190,10 @@ internal fun ElovaireRootReadyHost(
         navHostBlur = uiRuntime.shellInputs.navHostBlur,
         navHostScrimAlpha = uiRuntime.shellInputs.navHostScrimAlpha,
         routeHost = { routePadding, modifier ->
+            val readyHostContext = androidx.compose.ui.platform.LocalContext.current
+            val spotifyClient = androidx.compose.runtime.remember(readyHostContext) {
+                elovaire.music.droidbeauty.app.data.spotify.SpotifyPlaylistClient(readyHostContext)
+            }
             RootRouteGraph(
                 navState = navigationState,
                 motionTransitions = composition.motionTransitions,
@@ -204,6 +208,8 @@ internal fun ElovaireRootReadyHost(
                 listeningStatsStore = composition.listeningStatsStore,
                 lastFmClient = composition.lastFmClient,
                 listenBrainzClient = composition.listenBrainzClient,
+                discordPresenceClient = composition.discordPresenceClient,
+                spotifyClient = spotifyClient,
                 onExportLibraryJson = {
                     elovaire.music.droidbeauty.app.data.settings.LibraryBackupManager.exportToJson(
                         playlists = appState.playlists,
@@ -240,7 +246,7 @@ internal fun ElovaireRootReadyHost(
                     importedCount
                 },
                 onImportPlaylistLink = { rawUrl, customName ->
-                    val parsedLink = elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter.parseLink(rawUrl)
+                    val parsedLink = elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter.resolveLink(rawUrl)
                         ?: return@RootRouteGraph 0
                     when (parsedLink) {
                         is elovaire.music.droidbeauty.app.data.settings.ParsedPlaylistLink.YouTube -> {
@@ -267,91 +273,185 @@ internal fun ElovaireRootReadyHost(
                         is elovaire.music.droidbeauty.app.data.settings.ParsedPlaylistLink.Spotify -> {
                             val embed = elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter
                                 .fetchSpotifyEmbedPlaylist(parsedLink.playlistId)
-                                ?: return@RootRouteGraph 0
-                            val localByKey = derivedState.songsById.values.associateBy { song ->
-                                elovaire.music.droidbeauty.app.data.compasso.TrackNormalizer
-                                    .normalizeKey(song.title, song.artist)
+                            val targetName = customName?.trim()?.takeIf { it.isNotBlank() }
+                                ?: embed?.name
+                                ?: "Spotify Playlist"
+                            val tracks = if (spotifyClient.isLoggedIn()) {
+                                spotifyClient.fetchPlaylistTracks(
+                                    playlistId = parsedLink.playlistId,
+                                    playlistName = targetName,
+                                ).ifEmpty { embed?.tracks.orEmpty() }
+                            } else {
+                                embed?.tracks.orEmpty()
                             }
-                            val resolved = ArrayList<elovaire.music.droidbeauty.app.domain.model.Song>()
-                            val seenIds = HashSet<Long>()
-                            kotlinx.coroutines.coroutineScope {
-                                for (chunk in embed.tracks.take(50).chunked(5)) {
-                                    val batch = chunk.map { ref ->
-                                        async {
-                                            elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter
-                                                .matchLocalOrFallback(ref, localByKey)
-                                                ?: runCatching {
-                                                    composition.youTubeCatalog.searchSongs("${ref.title} ${ref.artist}").firstOrNull()
-                                                }.getOrNull()
-                                        }
+                            if (tracks.isEmpty()) {
+                                spotifyClient.updateImportProgress(null)
+                                return@RootRouteGraph 0
+                            }
+                            try {
+                                val localByKey = derivedState.songsById.values.associateBy { song ->
+                                    elovaire.music.droidbeauty.app.data.compasso.TrackNormalizer
+                                        .normalizeKey(song.title, song.artist)
+                                }
+                                val resolved = ArrayList<elovaire.music.droidbeauty.app.domain.model.Song>(tracks.size)
+                                val seenIds = HashSet<Long>()
+                                var createdPlaylistId: Long? = null
+                                var lastFlushedCount = 0
+                                var processed = 0
+
+                                suspend fun flushToPlaylist(force: Boolean) {
+                                    if (resolved.isEmpty()) return
+                                    if (!force && resolved.size - lastFlushedCount < 48) return
+                                    val playlistId = createdPlaylistId ?: run {
+                                        val res = composition.playlistStore.createPlaylist(targetName).await()
+                                        (res as? elovaire.music.droidbeauty.app.data.settings.PlaylistMutationResult.Success)
+                                            ?.playlistId
+                                            ?.also { createdPlaylistId = it }
+                                    } ?: return
+                                    val newSongs = resolved.subList(lastFlushedCount, resolved.size).toList()
+                                    composition.importedPlaylistStore.savePlaylistData(
+                                        playlistId = playlistId,
+                                        coverUri = embed?.coverArtUrl ?: resolved.firstOrNull()?.artUri?.toString(),
+                                        songs = resolved.toList(),
+                                    )
+                                    if (newSongs.isNotEmpty()) {
+                                        composition.playlistStore.addSongsToPlaylist(
+                                            playlistId,
+                                            newSongs.map { it.id },
+                                        ).await()
                                     }
-                                    for (deferred in batch) {
-                                        val match = deferred.await()
-                                        if (match != null && seenIds.add(match.id)) {
-                                            resolved.add(match)
+                                    lastFlushedCount = resolved.size
+                                }
+
+                                kotlinx.coroutines.coroutineScope {
+                                    for (chunk in tracks.chunked(6)) {
+                                        val batch = chunk.map { ref ->
+                                            async {
+                                                elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter
+                                                    .matchLocalOrFallback(ref, localByKey)
+                                                    ?: runCatching {
+                                                        composition.youTubeCatalog
+                                                            .searchSongs("${ref.title} ${ref.artist}")
+                                                            .firstOrNull()
+                                                    }.getOrNull()
+                                            }
                                         }
+                                        for (deferred in batch) {
+                                            val match = deferred.await()
+                                            processed += 1
+                                            if (match != null && seenIds.add(match.id)) {
+                                                resolved.add(match)
+                                            }
+                                        }
+                                        spotifyClient.updateImportProgress(
+                                            elovaire.music.droidbeauty.app.data.spotify.SpotifyImportProgress(
+                                                playlistId = parsedLink.playlistId,
+                                                playlistName = targetName,
+                                                stage = elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.MatchingTracks,
+                                                current = processed,
+                                                total = tracks.size,
+                                                matched = resolved.size,
+                                            ),
+                                        )
+                                        flushToPlaylist(force = false)
                                     }
                                 }
-                            }
-                            if (resolved.isEmpty()) return@RootRouteGraph 0
-                            val targetName = customName?.trim()?.takeIf { it.isNotBlank() } ?: embed.name
-                            val result = composition.playlistStore.createPlaylist(targetName).await()
-                            if (result is elovaire.music.droidbeauty.app.data.settings.PlaylistMutationResult.Success) {
-                                result.playlistId?.let { newId ->
-                                    composition.importedPlaylistStore.savePlaylistData(
-                                        playlistId = newId,
-                                        coverUri = embed.coverArtUrl ?: resolved.firstOrNull()?.artUri?.toString(),
-                                        songs = resolved,
-                                    )
-                                    composition.playlistStore.addSongsToPlaylist(newId, resolved.map { it.id }).await()
-                                    resolved.size
-                                } ?: 0
-                            } else {
-                                0
+                                flushToPlaylist(force = true)
+                                resolved.size
+                            } finally {
+                                spotifyClient.updateImportProgress(null)
                             }
                         }
                     }
                 },
                 onImportSpotifyPlaylist = { playlistName, coverUrl, tracks ->
-                    if (tracks.isEmpty()) return@RootRouteGraph null
-                    val localByKey = derivedState.songsById.values.associateBy { song ->
-                        elovaire.music.droidbeauty.app.data.compasso.TrackNormalizer
-                            .normalizeKey(song.title, song.artist)
+                    if (tracks.isEmpty()) {
+                        spotifyClient.updateImportProgress(null)
+                        return@RootRouteGraph null
                     }
-                    val resolved = ArrayList<elovaire.music.droidbeauty.app.domain.model.Song>()
-                    val seenIds = HashSet<Long>()
-                    kotlinx.coroutines.coroutineScope {
-                        for (chunk in tracks.take(50).chunked(5)) {
-                            val batch = chunk.map { ref ->
-                                async {
-                                    elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter
-                                        .matchLocalOrFallback(ref, localByKey)
-                                        ?: runCatching {
-                                            composition.youTubeCatalog.searchSongs("${ref.title} ${ref.artist}").firstOrNull()
-                                        }.getOrNull()
-                                }
-                            }
-                            for (deferred in batch) {
-                                val match = deferred.await()
-                                if (match != null && seenIds.add(match.id)) {
-                                    resolved.add(match)
-                                }
-                            }
+                    try {
+                        val localByKey = derivedState.songsById.values.associateBy { song ->
+                            elovaire.music.droidbeauty.app.data.compasso.TrackNormalizer
+                                .normalizeKey(song.title, song.artist)
                         }
-                    }
-                    if (resolved.isEmpty()) return@RootRouteGraph null
-                    val result = composition.playlistStore.createPlaylist(playlistName).await()
-                    if (result is elovaire.music.droidbeauty.app.data.settings.PlaylistMutationResult.Success) {
-                        result.playlistId?.also { newId ->
+                        val resolved = ArrayList<elovaire.music.droidbeauty.app.domain.model.Song>(tracks.size)
+                        val seenIds = HashSet<Long>()
+                        var createdPlaylistId: Long? = null
+                        var lastFlushedCount = 0
+                        var processed = 0
+                        val activePlaylistId = spotifyClient.state.value.importProgress?.playlistId.orEmpty()
+
+                        suspend fun flushToPlaylist(force: Boolean) {
+                            if (resolved.isEmpty()) return
+                            if (!force && resolved.size - lastFlushedCount < 48) return
+                            val playlistId = createdPlaylistId ?: run {
+                                val res = composition.playlistStore.createPlaylist(playlistName).await()
+                                (res as? elovaire.music.droidbeauty.app.data.settings.PlaylistMutationResult.Success)
+                                    ?.playlistId
+                                    ?.also { createdPlaylistId = it }
+                            } ?: return
+                            val newSongs = resolved.subList(lastFlushedCount, resolved.size).toList()
                             composition.importedPlaylistStore.savePlaylistData(
-                                playlistId = newId,
+                                playlistId = playlistId,
                                 coverUri = coverUrl ?: resolved.firstOrNull()?.artUri?.toString(),
-                                songs = resolved,
+                                songs = resolved.toList(),
                             )
-                            composition.playlistStore.addSongsToPlaylist(newId, resolved.map { it.id }).await()
+                            if (newSongs.isNotEmpty()) {
+                                composition.playlistStore.addSongsToPlaylist(
+                                    playlistId,
+                                    newSongs.map { it.id },
+                                ).await()
+                            }
+                            lastFlushedCount = resolved.size
                         }
-                    } else {
-                        null
+
+                        kotlinx.coroutines.coroutineScope {
+                            for (chunk in tracks.chunked(6)) {
+                                val batch = chunk.map { ref ->
+                                    async {
+                                        elovaire.music.droidbeauty.app.data.settings.PlaylistLinkImporter
+                                            .matchLocalOrFallback(ref, localByKey)
+                                            ?: runCatching {
+                                                composition.youTubeCatalog
+                                                    .searchSongs("${ref.title} ${ref.artist}")
+                                                    .firstOrNull()
+                                            }.getOrNull()
+                                    }
+                                }
+                                for (deferred in batch) {
+                                    val match = deferred.await()
+                                    processed += 1
+                                    if (match != null && seenIds.add(match.id)) {
+                                        resolved.add(match)
+                                    }
+                                }
+                                spotifyClient.updateImportProgress(
+                                    elovaire.music.droidbeauty.app.data.spotify.SpotifyImportProgress(
+                                        playlistId = activePlaylistId,
+                                        playlistName = playlistName,
+                                        stage = elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.MatchingTracks,
+                                        current = processed,
+                                        total = tracks.size,
+                                        matched = resolved.size,
+                                    ),
+                                )
+                                flushToPlaylist(force = false)
+                            }
+                        }
+                        spotifyClient.updateImportProgress(
+                            elovaire.music.droidbeauty.app.data.spotify.SpotifyImportProgress(
+                                playlistId = activePlaylistId,
+                                playlistName = playlistName,
+                                stage = elovaire.music.droidbeauty.app.data.spotify.SpotifyImportStage.Saving,
+                                current = tracks.size,
+                                total = tracks.size,
+                                matched = resolved.size,
+                            ),
+                        )
+                        flushToPlaylist(force = true)
+                        createdPlaylistId
+                    } finally {
+                        spotifyClient.updateImportProgress(null)
                     }
                 },
                 importedCoverUris = importedPlaylistsSnapshot.coverUrisByPlaylistId,

@@ -55,6 +55,7 @@ internal class RootComposition(
     val listeningStatsStore: elovaire.music.droidbeauty.app.data.youtube.ListeningStatsStore,
     val lastFmClient: elovaire.music.droidbeauty.app.data.youtube.LastFmClient,
     val listenBrainzClient: elovaire.music.droidbeauty.app.data.youtube.ListenBrainzClient,
+    val discordPresenceClient: elovaire.music.droidbeauty.app.data.discord.DiscordPresenceClient,
     val importedPlaylistStore: elovaire.music.droidbeauty.app.data.settings.ImportedPlaylistStore,
     val compassoEngine: elovaire.music.droidbeauty.app.data.compasso.CompassoEngine,
 )
@@ -103,6 +104,7 @@ internal fun rememberRootComposition(container: AppContainer): RootComposition {
         listeningStatsStore = container.listeningStatsStore,
         lastFmClient = container.lastFmClient,
         listenBrainzClient = container.listenBrainzClient,
+        discordPresenceClient = container.discordPresenceClient,
         importedPlaylistStore = container.importedPlaylistStore,
         compassoEngine = container.compassoEngine,
     )
