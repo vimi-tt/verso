@@ -848,9 +848,10 @@ internal fun SettingsScreen(
                                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                         settings.userAgentString =
                                             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                                        val webView = this
                                         android.webkit.CookieManager.getInstance().apply {
                                             setAcceptCookie(true)
-                                            setAcceptThirdPartyCookies(this@apply, true)
+                                            setAcceptThirdPartyCookies(webView, true)
                                         }
                                         val captured = java.util.concurrent.atomic.AtomicBoolean(false)
                                         fun acceptToken(raw: String?) {
