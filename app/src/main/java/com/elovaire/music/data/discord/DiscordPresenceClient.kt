@@ -313,15 +313,17 @@ internal class DiscordPresenceClient(
             val dispatchKey = "${song.id}|${snapshot.isPlaying}|${startTs?.div(2000L)}|${currentState.showTimestamps}|${currentState.showButtons}"
             if (dispatchKey == lastDispatchedKey) return@launch
 
-            val artistText = if (snapshot.isPlaying) {
-                song.artist.ifBlank { "Verso" }
+            val artistName = song.artist.trim().ifBlank { "Verso" }
+            val stateBase = song.album.trim().ifBlank { artistName }
+            val stateText = if (snapshot.isPlaying) {
+                stateBase
             } else {
-                "${song.artist.ifBlank { "Verso" }} (Paused)"
+                "$stateBase (Paused)"
             }
             client.setActivity(
-                name = "Verso",
+                name = artistName,
                 details = song.title,
-                state = artistText,
+                state = stateText,
                 type = Activity.TYPE_LISTENING,
                 startTimestampMs = startTs,
                 endTimestampMs = endTs,
