@@ -332,6 +332,7 @@ internal fun PlaylistDetailScreen(
                 title = playlistState.name,
                 heroHeight = 420.dp,
                 topScrimAlpha = 0.42f,
+                pinnedAsBackground = true,
                 artworkContent = {
                     if (!coverUriOverride.isNullOrBlank()) {
                         ArtworkImage(

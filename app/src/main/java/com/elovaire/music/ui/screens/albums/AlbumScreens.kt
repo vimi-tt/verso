@@ -541,6 +541,7 @@ internal fun AlbumScreen(
                 title = localizedAlbumTitle(album.title, LocalAppLanguage.current),
                 heroHeight = if (useLandscapeAlbumHeader) 320.dp else 430.dp,
                 topScrimAlpha = 0.42f,
+                pinnedAsBackground = true,
                 artworkContent = {
                     ArtworkImage(
                         uri = album.artUri,

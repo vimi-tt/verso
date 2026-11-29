@@ -264,6 +264,7 @@ internal fun YouTubeCollectionScreen(
             title = resolvedTitle,
             heroHeight = 430.dp,
             topScrimAlpha = 0.42f,
+            pinnedAsBackground = true,
         )
 
         LazyColumn(

@@ -25,8 +25,13 @@ import elovaire.music.droidbeauty.app.ui.components.rememberArtworkPaletteAccent
 
 /**
  * Full-bleed Apple Music–inspired editorial hero backdrop for Album, Playlist, and Artist screens.
- * Renders edge-to-edge from y = 0 behind the translucent top bar, applies GPU-accelerated scroll
- * parallax and atmospheric melt into [MaterialTheme.colorScheme.background] with no hard lower edge.
+ *
+ * When [pinnedAsBackground] is true (used when placed as a full-bleed background sibling behind a
+ * padded [LazyColumn]), the entire hero (artwork + scrims) glides upward with parallax and fades
+ * out cleanly as the list scrolls so no background artifact remains behind scrolled track rows.
+ *
+ * When [pinnedAsBackground] is false (used inside item 0 of a [LazyColumn]), the container scrolls
+ * naturally with the list while the inner artwork applies subtle clipped upward parallax.
  */
 @Composable
 internal fun AppleStyleMediaHero(
@@ -36,6 +41,7 @@ internal fun AppleStyleMediaHero(
     modifier: Modifier = Modifier,
     heroHeight: Dp = 420.dp,
     topScrimAlpha: Float = 0.36f,
+    pinnedAsBackground: Boolean = false,
     artworkContent: (@Composable BoxScope.() -> Unit)? = null,
     overlayContent: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -51,25 +57,38 @@ internal fun AppleStyleMediaHero(
         modifier = modifier
             .fillMaxWidth()
             .height(heroHeight)
+            .graphicsLayer {
+                if (pinnedAsBackground) {
+                    val scrollPx = if (listState.firstVisibleItemIndex == 0) {
+                        listState.firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+                    } else {
+                        heroHeightPx * 1.5f
+                    }
+                    val progress = (scrollPx / heroHeightPx).coerceIn(0f, 1f)
+                    translationY = -scrollPx * 0.65f
+                    alpha = (1f - progress * 1.18f).coerceIn(0f, 1f)
+                }
+            }
             .clipToBounds()
             .background(bgColor),
     ) {
-        // Parallax & scale artwork layer (GPU-only graphicsLayer, zero relayout during scroll)
+        // Artwork layer with GPU-only scroll motion (zero relayout during scroll)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val scrollPx = if (listState.firstVisibleItemIndex == 0) {
-                        listState.firstVisibleItemScrollOffset.toFloat()
+                        listState.firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
                     } else {
                         heroHeightPx
                     }
-                    val clampedProgress = (scrollPx / heroHeightPx).coerceIn(0f, 1f)
-                    translationY = scrollPx * 0.45f
-                    val scale = 1f + clampedProgress * 0.06f
+                    val progress = (scrollPx / heroHeightPx).coerceIn(0f, 1f)
+                    if (!pinnedAsBackground) {
+                        translationY = scrollPx * 0.35f
+                    }
+                    val scale = 1f + progress * 0.04f
                     scaleX = scale
                     scaleY = scale
-                    alpha = (1f - clampedProgress * 0.25f).coerceIn(0.65f, 1f)
                 },
         ) {
             if (artworkContent != null) {
@@ -106,9 +125,9 @@ internal fun AppleStyleMediaHero(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.68f to meltColor.copy(alpha = 0.58f),
-                        0.86f to bgColor.copy(alpha = 0.90f),
+                        0.38f to Color.Transparent,
+                        0.66f to meltColor.copy(alpha = 0.62f),
+                        0.85f to bgColor.copy(alpha = 0.92f),
                         1.0f to bgColor,
                     ),
                 ),
