@@ -614,13 +614,13 @@ private object GitHubReleaseClient {
         installedVersion: String,
         transport: BoundedHttpTransport,
     ): AppReleaseInfo? {
-        val stable = runNetworkCatching { parseRelease(JSONObject(getText(STABLE_RELEASE_URL, transport))) }.getOrNull()
-        if (stable != null && AppVersionPolicy.isNewer(stable.versionName, installedVersion)) {
-            return stable
-        }
         val latest = runNetworkCatching { parseRelease(JSONObject(getText(LATEST_RELEASE_URL, transport))) }.getOrNull()
         if (latest != null && AppVersionPolicy.isNewer(latest.versionName, installedVersion)) {
             return latest
+        }
+        val stable = runNetworkCatching { parseRelease(JSONObject(getText(STABLE_RELEASE_URL, transport))) }.getOrNull()
+        if (stable != null && AppVersionPolicy.isNewer(stable.versionName, installedVersion)) {
+            return stable
         }
         val releases = runNetworkCatching { JSONArray(getText(RELEASES_URL, transport)) }.getOrNull() ?: return null
         return buildList {

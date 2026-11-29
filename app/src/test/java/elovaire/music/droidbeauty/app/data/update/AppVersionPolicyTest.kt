@@ -43,4 +43,12 @@ class AppVersionPolicyTest {
         assertTrue(AppVersionPolicy.installerHandoffCompleted("2.1.0", "2.0.0", "1.0.0"))
         assertFalse(AppVersionPolicy.installerHandoffCompleted("1.0.0", "2.0.0", "1.0.0"))
     }
+
+    @Test
+    fun numericReleasesStartingAtTwoSupersedeLegacyCodenames() {
+        assertTrue(AppVersionPolicy.isNewer("2.0", "Djembe 1"))
+        assertFalse(AppVersionPolicy.isNewer("Djembe 1", "2.0"))
+        assertTrue(AppVersionPolicy.isNewer("Djembe 1", "1.0-beta3"))
+        assertEquals("2.0", AppVersionPolicy.resolve("v2.0", "Verso 2.0", "app-release.apk"))
+    }
 }
