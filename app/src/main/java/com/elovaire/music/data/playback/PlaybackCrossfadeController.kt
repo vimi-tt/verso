@@ -75,6 +75,17 @@ internal fun shouldSkipCrossfadeForAlbumTransition(
     return sameDisc && incoming.trackNumber == outgoing.trackNumber + 1
 }
 
+internal fun effectiveOutgoingMixOutMs(
+    plannedMixOutMs: Long,
+    outgoingDurationMs: Long,
+    safetyMarginMs: Long = 120L,
+): Long {
+    if (outgoingDurationMs > safetyMarginMs && plannedMixOutMs >= outgoingDurationMs - safetyMarginMs) {
+        return outgoingDurationMs - safetyMarginMs
+    }
+    return plannedMixOutMs
+}
+
 internal object CrossfadeDurationPolicy {
     const val MIN_DURATION_MS = 1_000L
     const val DEFAULT_DURATION_MS = 3_000L
@@ -471,14 +482,11 @@ internal class PlaybackCrossfadeController(
         val outgoingPlayer = outgoing ?: return cancel()
         val transitionPlan = plan ?: return cancel()
         val currentPositionMs = outgoingPlayer.currentPosition.coerceAtLeast(0L)
-        val effectiveMixOutMs = if (
-            outgoingDurationMs > OUTGOING_END_SAFETY_MARGIN_MS &&
-            transitionPlan.outgoingMixOutMs >= outgoingDurationMs - OUTGOING_END_SAFETY_MARGIN_MS
-        ) {
-            outgoingDurationMs - OUTGOING_END_SAFETY_MARGIN_MS
-        } else {
-            transitionPlan.outgoingMixOutMs
-        }
+        val effectiveMixOutMs = effectiveOutgoingMixOutMs(
+            plannedMixOutMs = transitionPlan.outgoingMixOutMs,
+            outgoingDurationMs = outgoingDurationMs,
+            safetyMarginMs = OUTGOING_END_SAFETY_MARGIN_MS,
+        )
         val remainingMs = effectiveMixOutMs - currentPositionMs
         if (remainingMs <= 0L) {
             fadeDurationMs = 1L
