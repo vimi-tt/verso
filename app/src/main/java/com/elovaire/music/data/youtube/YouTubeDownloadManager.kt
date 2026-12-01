@@ -2,8 +2,8 @@ package elovaire.music.droidbeauty.app.data.youtube
 
 import android.content.Context
 import android.net.Uri
-import com.vimi.k7.innertube.stream.PlayerClients
-import com.vimi.k7.innertube.stream.userAgentForStreamUrl
+import com.verso.innertube.stream.PlayerClients
+import com.verso.innertube.stream.userAgentForStreamUrl
 import elovaire.music.droidbeauty.app.domain.model.AudioMediaKind
 import elovaire.music.droidbeauty.app.domain.model.Song
 import java.io.BufferedOutputStream
@@ -267,7 +267,7 @@ internal class YouTubeDownloadManager(
         videoId: String,
         song: Song,
         initialUrl: String,
-        preference: com.vimi.k7.innertube.stream.AudioPreference,
+        preference: com.verso.innertube.stream.AudioPreference,
         partFile: File,
     ) {
         val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)

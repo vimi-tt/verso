@@ -11,8 +11,8 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
-import com.vimi.k7.innertube.stream.PlayerClients
-import com.vimi.k7.innertube.stream.userAgentForStreamUrl
+import com.verso.innertube.stream.PlayerClients
+import com.verso.innertube.stream.userAgentForStreamUrl
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException

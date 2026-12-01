@@ -1,7 +1,7 @@
 package elovaire.music.droidbeauty.app.data.youtube
 
 import android.net.Uri
-import com.vimi.k7.innertube.model.Song as InnerTubeSong
+import com.verso.innertube.model.Song as InnerTubeSong
 import elovaire.music.droidbeauty.app.domain.model.AudioMediaKind
 import elovaire.music.droidbeauty.app.domain.model.Song
 

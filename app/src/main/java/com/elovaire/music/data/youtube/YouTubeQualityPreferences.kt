@@ -3,7 +3,7 @@ package elovaire.music.droidbeauty.app.data.youtube
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.vimi.k7.innertube.stream.AudioPreference
+import com.verso.innertube.stream.AudioPreference
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

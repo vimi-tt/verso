@@ -1,13 +1,13 @@
 package elovaire.music.droidbeauty.app.data.youtube
 
 import android.net.Uri
-import com.vimi.k7.innertube.catalog.MetrolistMusicCatalogDataSource
-import com.vimi.k7.innertube.model.ArtistItem
-import com.vimi.k7.innertube.model.ArtistPage
-import com.vimi.k7.innertube.model.MusicShelfItem
-import com.vimi.k7.innertube.model.MusicShelfPage
-import com.vimi.k7.innertube.model.PlaylistDisplayItem
-import com.vimi.k7.innertube.model.SimilarArtist
+import com.verso.innertube.catalog.MetrolistMusicCatalogDataSource
+import com.verso.innertube.model.ArtistItem
+import com.verso.innertube.model.ArtistPage
+import com.verso.innertube.model.MusicShelfItem
+import com.verso.innertube.model.MusicShelfPage
+import com.verso.innertube.model.PlaylistDisplayItem
+import com.verso.innertube.model.SimilarArtist
 import elovaire.music.droidbeauty.app.domain.model.Song
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -152,17 +152,17 @@ internal class YouTubeCatalogRepository(
     fun resolvedStreamFormat(videoId: String): YouTubeResolvedStreamFormat? =
         streamClient.resolvedStreamFormat(videoId)
 
-    fun setWifiStreamingQuality(preference: com.vimi.k7.innertube.stream.AudioPreference) {
+    fun setWifiStreamingQuality(preference: com.verso.innertube.stream.AudioPreference) {
         streamClient.qualityPreferences.setWifiStreamingQuality(preference)
         streamClient.streamCache.invalidateAll()
     }
 
-    fun setCellularStreamingQuality(preference: com.vimi.k7.innertube.stream.AudioPreference) {
+    fun setCellularStreamingQuality(preference: com.verso.innertube.stream.AudioPreference) {
         streamClient.qualityPreferences.setCellularStreamingQuality(preference)
         streamClient.streamCache.invalidateAll()
     }
 
-    fun setDownloadQuality(preference: com.vimi.k7.innertube.stream.AudioPreference) {
+    fun setDownloadQuality(preference: com.verso.innertube.stream.AudioPreference) {
         streamClient.qualityPreferences.setDownloadQuality(preference)
     }
 
