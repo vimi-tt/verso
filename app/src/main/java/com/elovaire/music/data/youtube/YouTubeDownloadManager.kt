@@ -83,8 +83,11 @@ internal class YouTubeDownloadManager(
     fun isOnWifi(): Boolean = streamClient.qualityPreferences.isOnWifi()
 
     fun localFileFor(videoId: String): File? {
-        val file = audioFileFor(videoId)
-        return file.takeIf { it.isFile && it.length() > 0L }
+        for (ext in SUPPORTED_DOWNLOAD_EXTENSIONS) {
+            val file = File(downloadsDir, "$videoId.$ext")
+            if (file.isFile && file.length() > 0L) return file
+        }
+        return null
     }
 
     fun enqueueDownload(song: Song) {
@@ -149,13 +152,13 @@ internal class YouTubeDownloadManager(
 
     fun cancelDownload(videoId: String) {
         activeJobs.remove(videoId)?.cancel()
-        partFileFor(videoId).delete()
+        deletePartFiles(videoId)
         removeTask(videoId)
     }
 
     fun removeDownload(videoId: String) {
         cancelDownload(videoId)
-        audioFileFor(videoId).delete()
+        deleteAudioFiles(videoId)
         synchronized(indexLock) {
             val remaining = _state.value.downloadedSongs.filterNot {
                 YouTubeUri.videoId(it.uri) == videoId
@@ -197,19 +200,19 @@ internal class YouTubeDownloadManager(
         if (qualitySettings.wifiOnlyDownloads && !streamClient.qualityPreferences.isOnWifi()) {
             throw IOException("Wi-Fi required for downloads")
         }
-        val resolvedUrl = streamClient.resolvePlaybackUrl(
+        val resolvedStream = streamClient.resolveDownloadStream(
             videoId = videoId,
             preference = qualitySettings.downloadQuality,
         )
-
-        val partFile = partFileFor(videoId)
-        val targetFile = audioFileFor(videoId)
-        partFile.delete()
+        val extension = extensionForResolution(resolvedStream)
+        val partFile = partFileFor(videoId, extension)
+        val targetFile = audioFileFor(videoId, extension)
+        deletePartFiles(videoId)
 
         downloadChunkedStream(
             videoId = videoId,
             song = song,
-            initialUrl = resolvedUrl,
+            initialResolution = resolvedStream,
             preference = qualitySettings.downloadQuality,
             partFile = partFile,
         )
@@ -218,13 +221,18 @@ internal class YouTubeDownloadManager(
             partFile.delete()
             throw IOException("Downloaded file is empty for $videoId")
         }
-        targetFile.delete()
+        deleteAudioFiles(videoId)
         if (!partFile.renameTo(targetFile)) {
             partFile.copyTo(targetFile, overwrite = true)
             partFile.delete()
         }
 
+        val resolvedFormatLabel = formatLabelForResolution(resolvedStream)
+        val resolvedQualityLabel = resolvedStream.bitrate?.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
         val completedSong = song.copy(
+            audioFormat = resolvedFormatLabel,
+            audioQuality = resolvedQualityLabel,
+            fileName = targetFile.name,
             dateAddedSeconds = nowMs() / 1000L,
             metadataResolved = true,
         )
@@ -266,14 +274,14 @@ internal class YouTubeDownloadManager(
     private suspend fun downloadChunkedStream(
         videoId: String,
         song: Song,
-        initialUrl: String,
+        initialResolution: com.verso.innertube.stream.AudioResolution.Resolved,
         preference: com.verso.innertube.stream.AudioPreference,
         partFile: File,
     ) {
         val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
-        var currentUrl = initialUrl
+        var currentUrl = initialResolution.url
         var currentUserAgent = userAgentForStreamUrl(currentUrl, PlayerClients.VISION_OS_USER_AGENT)
-        val initialItag = extractItagFromUrl(initialUrl)
+        val initialItag = initialResolution.itag ?: extractItagFromUrl(currentUrl)
         var forbiddenRetries = 0
         var offset = 0L
         var totalBytes = -1L
@@ -358,8 +366,9 @@ internal class YouTubeDownloadManager(
                 if (shouldRetryWithFreshUrl) {
                     streamClient.replaceTokenAfterPlaybackFailure(currentUrl)
                     streamClient.invalidateStream(videoId)
-                    val freshUrl = streamClient.resolvePlaybackUrl(videoId, preference)
-                    val freshItag = extractItagFromUrl(freshUrl)
+                    val freshResolution = streamClient.resolveDownloadStream(videoId, preference)
+                    val freshUrl = freshResolution.url
+                    val freshItag = freshResolution.itag ?: extractItagFromUrl(freshUrl)
                     if (offset > 0L && initialItag != null && freshItag != null && initialItag != freshItag) {
                         throw IOException("Format changed on retry for $videoId ($initialItag -> $freshItag)")
                     }
@@ -380,8 +389,47 @@ internal class YouTubeDownloadManager(
         return header.substring(slashIndex + 1).trim().toLongOrNull() ?: -1L
     }
 
-    private fun audioFileFor(videoId: String): File = File(downloadsDir, "$videoId.m4a")
-    private fun partFileFor(videoId: String): File = File(downloadsDir, "$videoId.m4a.part")
+    private fun audioFileFor(videoId: String, extension: String = "m4a"): File =
+        File(downloadsDir, "$videoId.$extension")
+
+    private fun partFileFor(videoId: String, extension: String = "m4a"): File =
+        File(downloadsDir, "$videoId.$extension.part")
+
+    private fun deleteAudioFiles(videoId: String) {
+        SUPPORTED_DOWNLOAD_EXTENSIONS.forEach { ext ->
+            File(downloadsDir, "$videoId.$ext").delete()
+        }
+    }
+
+    private fun deletePartFiles(videoId: String) {
+        SUPPORTED_DOWNLOAD_EXTENSIONS.forEach { ext ->
+            File(downloadsDir, "$videoId.$ext.part").delete()
+        }
+    }
+
+    private fun extensionForResolution(resolution: com.verso.innertube.stream.AudioResolution.Resolved): String {
+        val mime = resolution.mimeType.orEmpty()
+        return when {
+            mime.contains("opus", ignoreCase = true) ||
+                mime.contains("webm", ignoreCase = true) ||
+                resolution.containerFormat.equals("opus", ignoreCase = true) ||
+                resolution.itag == 251 -> "opus"
+            resolution.containerFormat.equals("mp4", ignoreCase = true) -> "mp4"
+            else -> "m4a"
+        }
+    }
+
+    private fun formatLabelForResolution(resolution: com.verso.innertube.stream.AudioResolution.Resolved): String {
+        val mime = resolution.mimeType.orEmpty()
+        return when {
+            mime.contains("opus", ignoreCase = true) ||
+                resolution.containerFormat.equals("opus", ignoreCase = true) ||
+                resolution.itag == 251 -> "OPUS"
+            mime.contains("mp4", ignoreCase = true) ||
+                resolution.containerFormat.equals("m4a", ignoreCase = true) -> "AAC"
+            else -> resolution.containerFormat.uppercase()
+        }
+    }
 
     private fun loadInitialState(): YouTubeDownloadsState {
         synchronized(indexLock) {
@@ -481,10 +529,18 @@ internal class YouTubeDownloadManager(
             .put("durationMs", song.durationMs)
             .put("dateAddedSeconds", song.dateAddedSeconds)
             .put("artUri", song.artUri?.toString().orEmpty())
+            .put("audioFormat", song.audioFormat)
+            .put("audioQuality", song.audioQuality.orEmpty())
+            .put("fileName", song.fileName)
     }
 
     private fun jsonToSong(obj: JSONObject): Song? {
         val videoId = obj.optString("videoId").takeIf(String::isNotBlank) ?: return null
+        val savedFormat = obj.optString("audioFormat").takeIf(String::isNotBlank) ?: "YouTube"
+        val savedQuality = obj.optString("audioQuality").takeIf(String::isNotBlank)
+        val savedFileName = obj.optString("fileName").takeIf(String::isNotBlank)
+            ?: localFileFor(videoId)?.name
+            ?: "$videoId.m4a"
         return Song(
             id = YouTubeUri.trackIdFor(videoId),
             title = obj.optString("title"),
@@ -493,9 +549,9 @@ internal class YouTubeDownloadManager(
             album = obj.optString("album"),
             releaseYear = null,
             genre = "",
-            audioFormat = "YouTube",
-            audioQuality = null,
-            fileName = "$videoId.m4a",
+            audioFormat = savedFormat,
+            audioQuality = savedQuality,
+            fileName = savedFileName,
             albumId = obj.optLong("albumId", YouTubeUri.trackIdFor(videoId)),
             durationMs = obj.optLong("durationMs", 0L),
             trackNumber = 0,
@@ -521,5 +577,6 @@ internal class YouTubeDownloadManager(
         const val DOWNLOAD_CHUNK_SIZE = 1024L * 1024L
         const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
         const val MAX_FORBIDDEN_RETRIES = 2
+        val SUPPORTED_DOWNLOAD_EXTENSIONS = listOf("opus", "m4a", "webm")
     }
 }

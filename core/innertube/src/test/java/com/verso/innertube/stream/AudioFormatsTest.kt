@@ -61,6 +61,43 @@ class AudioFormatsTest {
         assertNull(formatLoudnessDb(format))
     }
 
+    @Test
+    fun `pickRawAudioStream selects highest bitrate over hardcoded itag and respects lowest`() {
+        val streamingData = JSONObject().put(
+            "adaptiveFormats",
+            JSONArray()
+                .put(audioFormat(itag = 249, bitrate = 44_000, mime = "audio/webm; codecs=\"opus\"", url = "https://ex/249"))
+                .put(audioFormat(itag = 140, bitrate = 128_000, mime = "audio/mp4; codecs=\"mp4a.40.2\"", url = "https://ex/140"))
+                .put(audioFormat(itag = 251, bitrate = 160_000, mime = "audio/webm; codecs=\"opus\"", url = "https://ex/251"))
+                .put(audioFormat(itag = 141, bitrate = 256_000, mime = "audio/mp4; codecs=\"mp4a.40.2\"", url = "https://ex/141")),
+        )
+
+        val highest = pickRawAudioStream(streamingData, AudioPreference.HIGHEST)
+        assertEquals("https://ex/141", highest?.url)
+        assertEquals(256_000, highest?.bitrate)
+
+        val balanced = pickRawAudioStream(streamingData, AudioPreference.BALANCED)
+        assertEquals("https://ex/140", balanced?.url)
+
+        val lowest = pickRawAudioStream(streamingData, AudioPreference.LOWEST)
+        assertEquals("https://ex/249", lowest?.url)
+        assertEquals(44_000, lowest?.bitrate)
+    }
+
+    @Test
+    fun `pickRawAudioStream falls back to known itag bitrate when bitrate field is absent`() {
+        val streamingData = JSONObject().put(
+            "adaptiveFormats",
+            JSONArray()
+                .put(JSONObject().put("itag", 249).put("mimeType", "audio/webm; codecs=\"opus\"").put("url", "https://ex/249"))
+                .put(JSONObject().put("itag", 251).put("mimeType", "audio/webm; codecs=\"opus\"").put("url", "https://ex/251")),
+        )
+
+        val highest = pickRawAudioStream(streamingData, AudioPreference.HIGHEST)
+        assertEquals("https://ex/251", highest?.url)
+        assertEquals(160_000, highest?.bitrate)
+    }
+
     private fun audioFormat(
         itag: Int,
         bitrate: Int,

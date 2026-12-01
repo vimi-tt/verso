@@ -1,5 +1,6 @@
 package elovaire.music.droidbeauty.app.data.youtube
 
+import com.verso.innertube.stream.AudioPreference
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -22,16 +23,25 @@ internal class YouTubeStreamCache(
             size > maxSize
     }
 
-    fun get(videoId: String): String? = synchronized(lock) {
-        val entry = entries[videoId] ?: return null
+    fun get(
+        videoId: String,
+        preference: AudioPreference = AudioPreference.HIGHEST,
+    ): String? = synchronized(lock) {
+        val key = cacheKey(videoId, preference)
+        val entry = entries[key] ?: return null
         if (entry.expiresAtMs <= nowMs()) {
-            entries.remove(videoId)
+            entries.remove(key)
             return null
         }
         entry.url
     }
 
-    fun put(videoId: String, url: String, generation: Long? = null) {
+    fun put(
+        videoId: String,
+        url: String,
+        preference: AudioPreference = AudioPreference.HIGHEST,
+        generation: Long? = null,
+    ) {
         if (videoId.isBlank() || url.isBlank()) return
         val now = nowMs()
         val expiresAtMs = resolveExpiresAtMs(url, now)
@@ -39,8 +49,12 @@ internal class YouTubeStreamCache(
             if (generation != null && generation != generationCounter.get()) {
                 return
             }
-            entries[videoId] = Entry(url, expiresAtMs)
+            entries[cacheKey(videoId, preference)] = Entry(url, expiresAtMs)
         }
+    }
+
+    fun put(videoId: String, url: String, generation: Long?) {
+        put(videoId, url, AudioPreference.HIGHEST, generation)
     }
 
     private fun resolveExpiresAtMs(url: String, nowMs: Long): Long {
@@ -54,8 +68,14 @@ internal class YouTubeStreamCache(
     }
 
     fun invalidate(videoId: String) {
-        synchronized(lock) { entries.remove(videoId) }
+        val prefix = "$videoId:"
+        synchronized(lock) {
+            entries.keys.removeAll { it.startsWith(prefix) }
+        }
     }
+
+    private fun cacheKey(videoId: String, preference: AudioPreference): String =
+        "$videoId:${preference.name}"
 
     fun invalidateAll() {
         synchronized(lock) {

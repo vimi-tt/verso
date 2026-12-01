@@ -111,7 +111,7 @@ internal class YouTubeStreamClient(
         videoId: String,
         preference: AudioPreference = qualityPreferences.currentStreamingPreference(),
     ): String {
-        streamCache.get(videoId)?.let { return it }
+        streamCache.get(videoId, preference)?.let { return it }
         val key = videoId to preference
         while (true) {
             val existing = inFlightResolutions[key]
@@ -136,34 +136,52 @@ internal class YouTubeStreamClient(
         }
     }
 
+    suspend fun resolveDownloadStream(
+        videoId: String,
+        preference: AudioPreference = qualityPreferences.state.value.downloadQuality,
+    ): AudioResolution.Resolved =
+        when (val resolution = streamResolver.forRawDownload(videoId, preference)) {
+            is AudioResolution.Resolved -> {
+                recordResolvedFormat(videoId, resolution)
+                resolution
+            }
+            AudioResolution.Unresolved -> {
+                throw IOException("Unable to resolve YouTube download stream for $videoId")
+            }
+        }
+
     private suspend fun resolvePlaybackUrlUncached(
         videoId: String,
         preference: AudioPreference,
     ): String {
-        streamCache.get(videoId)?.let { return it }
+        streamCache.get(videoId, preference)?.let { return it }
         val generation = streamCache.generation()
         return when (val resolution = streamResolver.forPlayback(videoId, preference)) {
             is AudioResolution.Resolved -> {
-                val formatLabel = when {
-                    resolution.mimeType?.contains("opus", ignoreCase = true) == true ||
-                        resolution.containerFormat.equals("opus", ignoreCase = true) -> "OPUS"
-                    resolution.mimeType?.contains("mp4", ignoreCase = true) == true ||
-                        resolution.containerFormat.equals("m4a", ignoreCase = true) -> "AAC"
-                    else -> resolution.containerFormat.uppercase()
-                }
-                val qualityLabel = resolution.bitrate?.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
-                resolvedFormats[videoId] = YouTubeResolvedStreamFormat(
-                    format = formatLabel,
-                    quality = qualityLabel,
-                )
-                _resolvedFormatUpdates.value = resolvedFormatSeq.incrementAndGet()
-                streamCache.put(videoId, resolution.url, generation)
+                recordResolvedFormat(videoId, resolution)
+                streamCache.put(videoId, resolution.url, preference, generation)
                 resolution.url
             }
             AudioResolution.Unresolved -> {
                 throw IOException("Unable to resolve YouTube audio stream for $videoId")
             }
         }
+    }
+
+    private fun recordResolvedFormat(videoId: String, resolution: AudioResolution.Resolved) {
+        val formatLabel = when {
+            resolution.mimeType?.contains("opus", ignoreCase = true) == true ||
+                resolution.containerFormat.equals("opus", ignoreCase = true) -> "OPUS"
+            resolution.mimeType?.contains("mp4", ignoreCase = true) == true ||
+                resolution.containerFormat.equals("m4a", ignoreCase = true) -> "AAC"
+            else -> resolution.containerFormat.uppercase()
+        }
+        val qualityLabel = resolution.bitrate?.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+        resolvedFormats[videoId] = YouTubeResolvedStreamFormat(
+            format = formatLabel,
+            quality = qualityLabel,
+        )
+        _resolvedFormatUpdates.value = resolvedFormatSeq.incrementAndGet()
     }
 
     fun resolvedStreamFormat(videoId: String): YouTubeResolvedStreamFormat? = resolvedFormats[videoId]

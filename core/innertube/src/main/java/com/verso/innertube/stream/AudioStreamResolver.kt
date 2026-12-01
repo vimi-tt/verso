@@ -104,7 +104,15 @@ class AudioStreamResolver(
             val extracted = newPipe.withinBudget(videoId, preference, 3_500L)
             extracted.url?.takeIf { it.isNotEmpty() }?.let {
                 BotCheckVerdict.clearOnSuccess()
-                return@withContext AudioResolution.Resolved(it, "NewPipe fallback")
+                return@withContext AudioResolution.Resolved(
+                    url = it,
+                    source = "NewPipe fallback",
+                    itag = extracted.itag,
+                    mimeType = extracted.mimeType,
+                    contentLength = extracted.contentLength,
+                    bitrate = extracted.bitrate,
+                    containerFormat = extracted.containerFormat,
+                )
             }
 
             KLog.e(
@@ -142,7 +150,11 @@ class AudioStreamResolver(
                 botCheckedAlready = direct.botChecked,
                 onResponse = { onResponse(videoId, it) },
             )?.let { pickRawAudioStream(it.streamingData, preference) }
-            if (fallback != null) {
+            if (fallback != null && !fallback.muxed) {
+                KLog.i(
+                    STREAM_TAG,
+                    "Resolve[download:fallback] OK videoId=$videoId itag=${fallback.itag} bitrate=${fallback.bitrate}",
+                )
                 return@withContext AudioResolution.Resolved(
                     url = fallback.url,
                     source = "InnerTube fallback",
@@ -157,7 +169,31 @@ class AudioStreamResolver(
             val extracted = newPipe.withinBudget(videoId, preference, newPipeBudgetMs)
             extracted.url?.takeIf { it.isNotBlank() }?.let {
                 BotCheckVerdict.clearOnSuccess()
-                return@withContext AudioResolution.Resolved(it, "NewPipe fallback")
+                KLog.i(
+                    STREAM_TAG,
+                    "Resolve[download:NewPipe] OK videoId=$videoId itag=${extracted.itag} bitrate=${extracted.bitrate}",
+                )
+                return@withContext AudioResolution.Resolved(
+                    url = it,
+                    source = "NewPipe fallback",
+                    itag = extracted.itag,
+                    mimeType = extracted.mimeType,
+                    contentLength = extracted.contentLength,
+                    bitrate = extracted.bitrate,
+                    containerFormat = extracted.containerFormat,
+                )
+            }
+
+            if (fallback != null) {
+                return@withContext AudioResolution.Resolved(
+                    url = fallback.url,
+                    source = "InnerTube fallback",
+                    itag = fallback.itag,
+                    mimeType = fallback.mimeType,
+                    contentLength = fallback.contentLength,
+                    bitrate = fallback.bitrate,
+                    containerFormat = fallback.containerFormat,
+                )
             }
 
             AudioResolution.Unresolved

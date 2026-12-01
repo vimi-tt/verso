@@ -48,4 +48,25 @@ class YouTubeStreamCacheTest {
         now = 1_700_000L
         assertNull(cache.get("vid2"))
     }
+
+    @Test
+    fun `separates cache entries by AudioPreference and invalidates all on invalidate`() {
+        val cache = YouTubeStreamCache(maxSize = 4, ttlMs = 30_000L, nowMs = { 1_000L })
+
+        cache.put("vid3", "https://example.com/low", com.verso.innertube.stream.AudioPreference.LOWEST)
+        cache.put("vid3", "https://example.com/high", com.verso.innertube.stream.AudioPreference.HIGHEST)
+
+        assertEquals(
+            "https://example.com/low",
+            cache.get("vid3", com.verso.innertube.stream.AudioPreference.LOWEST),
+        )
+        assertEquals(
+            "https://example.com/high",
+            cache.get("vid3", com.verso.innertube.stream.AudioPreference.HIGHEST),
+        )
+
+        cache.invalidate("vid3")
+        assertNull(cache.get("vid3", com.verso.innertube.stream.AudioPreference.LOWEST))
+        assertNull(cache.get("vid3", com.verso.innertube.stream.AudioPreference.HIGHEST))
+    }
 }

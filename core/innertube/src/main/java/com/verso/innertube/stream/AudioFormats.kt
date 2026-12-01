@@ -61,6 +61,30 @@ private fun JSONObject.allFormats(): List<JSONObject> =
 
 private fun JSONObject.hasPlainUrl(): Boolean = optString("url").isNotEmpty()
 
+private val KNOWN_ITAG_BITRATES = mapOf(
+    774 to 256_000,
+    141 to 256_000,
+    251 to 160_000,
+    140 to 128_000,
+    250 to 70_000,
+    249 to 50_000,
+    139 to 48_000,
+    600 to 35_000,
+    599 to 30_000,
+)
+
+/**
+ * Effective bitrate in bps for [format], falling back from `bitrate` to
+ * `averageBitrate` and finally known YouTube audio itags when omitted.
+ */
+internal fun effectiveBitrate(format: JSONObject): Int {
+    val bitrate = format.optInt("bitrate")
+    if (bitrate > 0) return bitrate
+    val averageBitrate = format.optInt("averageBitrate")
+    if (averageBitrate > 0) return averageBitrate
+    return KNOWN_ITAG_BITRATES[format.optInt("itag")] ?: 0
+}
+
 /**
  * The audio URL to play from [streamingData] under [preference].
  *
@@ -79,9 +103,9 @@ internal fun pickAudio(streamingData: JSONObject, preference: AudioPreference): 
         }
     )
     val chosen = when (preference) {
-        AudioPreference.LOWEST -> audioOnly.minByOrNull { it.optInt("bitrate") }
-        AudioPreference.BALANCED -> audioOnly.minByOrNull { abs(it.optInt("bitrate") - 128_000) }
-        AudioPreference.HIGHEST -> audioOnly.maxByOrNull { it.optInt("bitrate") }
+        AudioPreference.LOWEST -> audioOnly.minByOrNull { effectiveBitrate(it) }
+        AudioPreference.BALANCED -> audioOnly.minByOrNull { abs(effectiveBitrate(it) - 128_000) }
+        AudioPreference.HIGHEST -> audioOnly.maxByOrNull { effectiveBitrate(it) }
     }
     chosen?.optString("url")?.takeIf { it.isNotEmpty() }?.let { url ->
         val itag = chosen.optInt("itag")
@@ -94,7 +118,7 @@ internal fun pickAudio(streamingData: JSONObject, preference: AudioPreference): 
             itag = itag,
             mimeType = mime,
             contentLength = chosen.optString("contentLength").toLongOrNull()?.takeIf { it > 0 },
-            bitrate = chosen.optInt("bitrate"),
+            bitrate = effectiveBitrate(chosen).takeIf { it > 0 },
             containerFormat = ext,
         )
     }
@@ -135,23 +159,27 @@ internal fun pickRawAudioStream(
 
     val chosen = when (preference) {
         AudioPreference.HIGHEST -> {
-            // Prioritize itag 251 (Opus ~160kbps), then itag 140 (AAC ~128kbps), then highest bitrate
-            audioOnly.firstOrNull { it.optInt("itag") == 251 }
-                ?: audioOnly.firstOrNull { it.optInt("itag") == 140 }
-                ?: audioOnly.maxByOrNull { it.optInt("bitrate") }
+            audioOnly.maxWithOrNull(
+                compareBy<JSONObject> { effectiveBitrate(it) }
+                    .thenBy { if (it.optInt("itag") == 251) 1 else 0 }
+                    .thenBy { if (it.optInt("itag") == 140) 1 else 0 },
+            )
         }
-        AudioPreference.BALANCED, AudioPreference.LOWEST -> {
+        AudioPreference.BALANCED -> {
             // Prioritize itag 140 (AAC ~128kbps), then itag 251, then ~128kbps
             audioOnly.firstOrNull { it.optInt("itag") == 140 }
                 ?: audioOnly.firstOrNull { it.optInt("itag") == 251 }
-                ?: audioOnly.minByOrNull { abs(it.optInt("bitrate") - 128_000) }
+                ?: audioOnly.minByOrNull { abs(effectiveBitrate(it) - 128_000) }
+        }
+        AudioPreference.LOWEST -> {
+            audioOnly.minByOrNull { effectiveBitrate(it) }
         }
     } ?: return pickAudio(streamingData, preference)
 
     val url = chosen.optString("url").takeIf { it.isNotBlank() } ?: return null
     val itag = chosen.optInt("itag")
     val mime = chosen.optString("mimeType")
-    val bitrate = chosen.optInt("bitrate")
+    val bitrate = effectiveBitrate(chosen).takeIf { it > 0 }
     val contentLength = chosen.optString("contentLength").toLongOrNull()?.takeIf { it > 0 }
     val ext = if (mime.contains("webm") || mime.contains("opus") || itag == 251) "opus" else "m4a"
 

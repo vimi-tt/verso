@@ -20,7 +20,15 @@ import org.schabi.newpipe.extractor.stream.StreamExtractor
  * for each of its clients, so its refusal already says a new token will not
  * help.
  */
-class NewPipeAudio(val url: String?, val botChecked: Boolean = false)
+class NewPipeAudio(
+    val url: String?,
+    val botChecked: Boolean = false,
+    val itag: Int? = null,
+    val mimeType: String? = null,
+    val contentLength: Long? = null,
+    val bitrate: Int? = null,
+    val containerFormat: String = "m4a",
+)
 
 /** Whether a NewPipe extraction failed because YouTube asked it to prove it is not a bot. */
 internal fun Throwable.isNewPipeBotCheck(): Boolean =
@@ -102,7 +110,7 @@ class NewPipeAudioSource(
      * With no audio-only stream, a muxed one still carries an audio track.
      */
     private suspend fun playbackUrl(videoId: String, preference: AudioPreference): NewPipeAudio =
-        extract(videoId, "audio") { extractor ->
+        extractAudio(videoId) { extractor ->
             val audioOnly = originalAudioStreams(extractor.audioStreams.filter { it.isUrl })
             // NewPipe's averageBitrate is in kbps.
             val chosen = when (preference) {
@@ -110,12 +118,54 @@ class NewPipeAudioSource(
                 AudioPreference.BALANCED -> audioOnly.minByOrNull { abs(it.averageBitrate - 128) }
                 AudioPreference.HIGHEST -> audioOnly.maxByOrNull { it.averageBitrate }
             }
-            chosen?.content?.takeIf { it.isNotBlank() }
-                ?: extractor.videoStreams.asSequence()
-                    .filter { it.isUrl }
-                    .mapNotNull { it.content?.takeIf(String::isNotBlank) }
-                    .firstOrNull()
+            if (chosen != null && chosen.content.isNotBlank()) {
+                val mime = chosen.format?.mimeType
+                val itag = chosen.itag.takeIf { it > 0 }
+                val ext = if (
+                    mime?.contains("webm", ignoreCase = true) == true ||
+                    mime?.contains("opus", ignoreCase = true) == true ||
+                    chosen.format?.suffix.equals("opus", ignoreCase = true) ||
+                    itag == 251
+                ) {
+                    "opus"
+                } else {
+                    "m4a"
+                }
+                return@extractAudio NewPipeAudio(
+                    url = chosen.content,
+                    itag = itag,
+                    mimeType = mime,
+                    bitrate = chosen.averageBitrate.takeIf { it > 0 }?.times(1000),
+                    containerFormat = ext,
+                )
+            }
+            val muxedUrl = extractor.videoStreams.asSequence()
+                .filter { it.isUrl }
+                .mapNotNull { it.content.takeIf(String::isNotBlank) }
+                .firstOrNull()
+            NewPipeAudio(url = muxedUrl, containerFormat = "mp4")
         }
+
+    private suspend fun extractAudio(
+        videoId: String,
+        pick: (StreamExtractor) -> NewPipeAudio,
+    ): NewPipeAudio = withContext(Dispatchers.IO) {
+        try {
+            val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            extractor.fetchPage()
+            pick(extractor)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val botChecked = e.isNewPipeBotCheck()
+            if (botChecked) {
+                KLog.w(STREAM_TAG, "NewPipe blocked by bot check videoId=$videoId")
+            } else {
+                KLog.w(STREAM_TAG, "NewPipe audio extraction failed videoId=$videoId: ${e.message}")
+            }
+            NewPipeAudio(null, botChecked = botChecked)
+        }
+    }
 
     private suspend fun extract(
         videoId: String,
