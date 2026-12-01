@@ -6,6 +6,14 @@
       2. Edit the bullet points inside that release.
       3. Add newer releases above older ones.
     -->
+    <release version="2.2">
+        <item>Redesigned the bottom navigation bar and floating miniplayer into a capsule-style layout with an active pill tab, circular play progress ring, and explicit badge</item>
+        <item>Fixed crossfade track transitions and wired automatic next-track stream preloading so consecutive tracks blend smoothly without restarting</item>
+        <item>Switched offline downloads to a dedicated raw download resolver with preference-scoped caching, saved bitrate metadata, and chunked 403/410 retry recovery</item>
+        <item>Hardened InnerTube stream resolution with StreamProbe token vetting, sequential fallback clients, expire-aware URL caching, and Verso module refactoring</item>
+        <item>Replaced the redundant Play all button in artist top songs with Show more and Show less to view the full track list</item>
+        <item>Added Metrolist and Kizzy project attributions to About and README</item>
+    </release>
     <release version="2.0">
         <item>Introduced Verso's new 3-bar visual icon across launcher, Material You monochrome icon, home widgets, Recap, and brand assets</item>
         <item>Added Discord Rich Presence powered by a built-in Kizzy RPC engine with artist activity status, live synced timestamps, cover art proxy, and in-app Discord sign-in</item>
