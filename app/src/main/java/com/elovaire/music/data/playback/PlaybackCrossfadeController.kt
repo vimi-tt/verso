@@ -116,6 +116,7 @@ internal class PlaybackCrossfadeController(
     private var outgoingGain = 1f
     private var incomingGain = 1f
     private var queue: List<Song> = emptyList()
+    private var outgoingQueueIndex = -1
     private var nextQueueIndex = -1
     private var outgoingSong: Song? = null
     private var incomingSong: Song? = null
@@ -138,6 +139,15 @@ internal class PlaybackCrossfadeController(
         override fun run() {
             val outgoingPlayer = outgoing ?: return cancel()
             val incomingPlayer = incoming ?: return cancel()
+            if (outgoingPlayer.playbackState == Player.STATE_ENDED ||
+                (outgoingQueueIndex >= 0 && outgoingPlayer.currentMediaItemIndex != outgoingQueueIndex)
+            ) {
+                outgoingPlayer.volume = 0f
+                outgoingPlayer.pause()
+                outgoingPlayer.playWhenReady = false
+                promote()
+                return
+            }
             val elapsed = clock.elapsedTimeMs() - fadeStartedAtElapsedMs
             val progress = (elapsed.toFloat() / fadeDurationMs.coerceAtLeast(1L))
                 .coerceIn(0f, 1f)
@@ -178,6 +188,7 @@ internal class PlaybackCrossfadeController(
         state = CrossfadeState.Analyzing
         outgoing = primary
         this.queue = queue.toList()
+        this.outgoingQueueIndex = primary.currentMediaItemIndex
         this.nextQueueIndex = nextQueueIndex
         this.outgoingSong = outgoingSong
         this.incomingSong = incomingSong
@@ -332,6 +343,7 @@ internal class PlaybackCrossfadeController(
         incoming = null
         incomingReady = false
         queue = emptyList()
+        outgoingQueueIndex = -1
         nextQueueIndex = -1
         outgoingSong = null
         incomingSong = null
@@ -459,7 +471,15 @@ internal class PlaybackCrossfadeController(
         val outgoingPlayer = outgoing ?: return cancel()
         val transitionPlan = plan ?: return cancel()
         val currentPositionMs = outgoingPlayer.currentPosition.coerceAtLeast(0L)
-        val remainingMs = transitionPlan.outgoingMixOutMs - currentPositionMs
+        val effectiveMixOutMs = if (
+            outgoingDurationMs > OUTGOING_END_SAFETY_MARGIN_MS &&
+            transitionPlan.outgoingMixOutMs >= outgoingDurationMs - OUTGOING_END_SAFETY_MARGIN_MS
+        ) {
+            outgoingDurationMs - OUTGOING_END_SAFETY_MARGIN_MS
+        } else {
+            transitionPlan.outgoingMixOutMs
+        }
+        val remainingMs = effectiveMixOutMs - currentPositionMs
         if (remainingMs <= 0L) {
             fadeDurationMs = 1L
             state = CrossfadeState.Ready
@@ -499,7 +519,7 @@ internal class PlaybackCrossfadeController(
             token != transitionToken ||
             !incomingReady ||
             state != CrossfadeState.Ready ||
-            !outgoingPlayer.isPlaying
+            (!outgoingPlayer.isPlaying && !outgoingPlayer.playWhenReady)
         ) {
             return cancel()
         }
@@ -527,6 +547,7 @@ internal class PlaybackCrossfadeController(
         incoming = null
         incomingReady = false
         queue = emptyList()
+        outgoingQueueIndex = -1
         nextQueueIndex = -1
         outgoingSong = null
         incomingSong = null
@@ -550,6 +571,33 @@ internal class PlaybackCrossfadeController(
         if (BuildConfig.DEBUG) Log.d(TAG, message)
     }
 
+    fun handleOutgoingAutoTransition(outgoingPlayer: ExoPlayer, reason: Int): Boolean {
+        if (outgoingPlayer !== outgoing) return false
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return false
+        if (state != CrossfadeState.Fading && state != CrossfadeState.PromotingNext) return false
+        outgoingPlayer.volume = 0f
+        outgoingPlayer.pause()
+        outgoingPlayer.playWhenReady = false
+        if (state == CrossfadeState.Fading) {
+            logDebug("promote_on_outgoing_auto_transition")
+            promote()
+        }
+        return true
+    }
+
+    fun onOutgoingQueueAppended(updatedQueue: List<Song>) {
+        if (state == CrossfadeState.Idle || state == CrossfadeState.Released) return
+        val newQueue = updatedQueue.toList()
+        queue = newQueue
+        val secondary = incoming ?: return
+        val existingCount = secondary.mediaItemCount
+        if (newQueue.size > existingCount) {
+            val lang = language()
+            val addedItems = newQueue.subList(existingCount, newQueue.size).map { it.toPlaybackMediaItem(lang) }
+            runCatching { secondary.addMediaItems(addedItems) }
+        }
+    }
+
     fun updateAdvancedConfig(curve: CrossfadeCurve, smartAutoMix: Boolean) {
         configuredCurve = curve
         configuredSmartAutoMix = smartAutoMix
@@ -558,6 +606,7 @@ internal class PlaybackCrossfadeController(
     private companion object {
         const val FRAME_INTERVAL_MS = 8L
         const val REMOTE_PREWARM_LEAD_MS = 14_000L
+        const val OUTGOING_END_SAFETY_MARGIN_MS = 120L
         const val TAG = "PlaybackCrossfade"
         val READY_STATES = setOf(
             CrossfadeState.Ready,

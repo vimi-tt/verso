@@ -455,6 +455,9 @@ internal class PlaybackManager internal constructor(
             reason: Int,
         ) {
             if (released.get()) return
+            if (crossfadeController.handleOutgoingAutoTransition(player, reason)) {
+                return
+            }
             progressMediaItemOccurrence += 1L
             resetUnexpectedIdleRecoveryGuard()
             crossfadeController.cancel()
@@ -501,7 +504,10 @@ internal class PlaybackManager internal constructor(
             if (released.get()) return
             if (isPlaying) {
                 prepareCrossfadeIfPossible()
-            } else if (crossfadeController.state !in setOf(CrossfadeState.Fading, CrossfadeState.PromotingNext)) {
+            } else if (
+                !player.playWhenReady &&
+                crossfadeController.state !in setOf(CrossfadeState.Fading, CrossfadeState.PromotingNext)
+            ) {
                 crossfadeController.cancel()
             }
             scheduleStatePublish()
@@ -1458,14 +1464,24 @@ internal class PlaybackManager internal constructor(
 
     override fun enqueueSong(song: Song) {
         if (released.get()) return
-        crossfadeController.cancel()
+        val replacingEmptyQueue = _state.value.queue.isEmpty() || player.mediaItemCount == 0
+        if (replacingEmptyQueue) crossfadeController.cancel()
         queueController.enqueueSong(song)
+        if (!replacingEmptyQueue) {
+            crossfadeController.onOutgoingQueueAppended(_state.value.queue)
+            prepareCrossfadeIfPossible()
+        }
     }
 
     override fun enqueueSongs(songs: List<Song>) {
         if (released.get() || songs.isEmpty()) return
-        crossfadeController.cancel()
+        val replacingEmptyQueue = _state.value.queue.isEmpty() || player.mediaItemCount == 0
+        if (replacingEmptyQueue) crossfadeController.cancel()
         queueController.enqueueSongs(songs)
+        if (!replacingEmptyQueue) {
+            crossfadeController.onOutgoingQueueAppended(_state.value.queue)
+            prepareCrossfadeIfPossible()
+        }
     }
 
     override fun replaceUpcomingQueue(songs: List<Song>) {
@@ -2054,8 +2070,12 @@ internal class PlaybackManager internal constructor(
         _playerInstanceVersion.value += 1L
         releasePlayer(outgoing)
         sleepTimerController.updateEndOfSongTarget(currentSong()?.id)
+        bitPerfectUsbManager.updateEffectsActive(hasActiveSignalAlteringEffects())
+        applyPlaybackSpeedForCurrentSong()
+        scheduleAudioPathReevaluation("crossfade-promote", audioPathReevaluationDelayForTransition())
         updateState()
         incoming.volume = targetPlayerOutputGain()
+        prepareCrossfadeIfPossible()
     }
 
     private fun resumePlayback() {
