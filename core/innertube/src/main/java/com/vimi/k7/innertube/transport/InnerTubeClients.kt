@@ -32,5 +32,5 @@ const val INNER_TUBE_API_KEY = "AIzaSy" + "AO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 // www.youtube.com in September 2026 (INNERTUBE_CLIENT_VERSION), and both
 // confirmed live: WEB_REMIX answers a VL<playlistId> browse with a full
 // musicPlaylistShelfRenderer, WEB answers /next.
-internal const val WEB_REMIX_VERSION = "1.20260901.12.00"
-internal const val WEB_VERSION = "2.20260903.01.00"
+const val WEB_REMIX_VERSION = "1.20260901.12.00"
+const val WEB_VERSION = "2.20260903.01.00"

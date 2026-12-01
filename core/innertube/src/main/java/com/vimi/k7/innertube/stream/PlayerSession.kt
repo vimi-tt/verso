@@ -1,10 +1,6 @@
 package com.vimi.k7.innertube.stream
 
 import com.vimi.k7.innertube.util.KLog
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
 import org.json.JSONObject
 
 /**
@@ -206,34 +202,32 @@ class PlayerSession(
         videoId: String,
         token: String,
         onResponse: (JSONObject) -> Unit,
-    ): PairOutcome = coroutineScope {
+    ): PairOutcome {
         val candidates = listOf(
             PlayerClients.ANDROID_VR,
             PlayerClients.ANDROID_MUSIC,
             PlayerClients.IOS,
-            PlayerClients.TVHTML5_SIMPLY_EMBEDDED_PLAYER
+            PlayerClients.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         )
-        val pending = candidates.map { client ->
-            async { player(videoId, client, token) }
-        }.toMutableList()
         var anyIdentityRefused = false
-        while (pending.isNotEmpty()) {
-            val (completed, answer) = select {
-                pending.forEach { deferred ->
-                    deferred.onAwait { deferred to it }
+        for (client in candidates) {
+            val answer = player(videoId, client, token)
+            answer.okRoot()?.let(onResponse)
+            when (answer) {
+                is PlayerAnswer.Playable -> {
+                    KLog.i(STREAM_TAG, "Fallback client ${client.name} succeeded videoId=$videoId")
+                    return PairOutcome(answer, identityRefused = false)
+                }
+                is PlayerAnswer.IdentityRefused -> {
+                    KLog.d(STREAM_TAG, "Fallback client ${client.name} identity refused videoId=$videoId")
+                    anyIdentityRefused = true
+                }
+                else -> {
+                    KLog.d(STREAM_TAG, "Fallback client ${client.name} failed (${answer.javaClass.simpleName}) videoId=$videoId")
                 }
             }
-            pending.remove(completed)
-            answer.okRoot()?.let(onResponse)
-            if (answer is PlayerAnswer.Playable) {
-                pending.forEach { it.cancel() }
-                return@coroutineScope PairOutcome(answer, identityRefused = false)
-            }
-            if (answer is PlayerAnswer.IdentityRefused) {
-                anyIdentityRefused = true
-            }
         }
-        PairOutcome(playable = null, identityRefused = anyIdentityRefused)
+        return PairOutcome(playable = null, identityRefused = anyIdentityRefused)
     }
 }
 

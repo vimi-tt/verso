@@ -1,6 +1,7 @@
 package elovaire.music.droidbeauty.app.data.youtube
 
 import java.util.concurrent.atomic.AtomicLong
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * In-memory LRU cache with TTL and generation-based invalidation for resolved
@@ -33,12 +34,23 @@ internal class YouTubeStreamCache(
     fun put(videoId: String, url: String, generation: Long? = null) {
         if (videoId.isBlank() || url.isBlank()) return
         val now = nowMs()
+        val expiresAtMs = resolveExpiresAtMs(url, now)
         synchronized(lock) {
             if (generation != null && generation != generationCounter.get()) {
                 return
             }
-            entries[videoId] = Entry(url, now + ttlMs)
+            entries[videoId] = Entry(url, expiresAtMs)
         }
+    }
+
+    private fun resolveExpiresAtMs(url: String, nowMs: Long): Long {
+        val expireSeconds = url.toHttpUrlOrNull()
+            ?.queryParameter("expire")
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
+            ?: return nowMs + ttlMs
+        val expireMs = expireSeconds * 1_000L
+        return (expireMs - EXPIRE_SAFETY_MARGIN_MS).coerceAtLeast(nowMs)
     }
 
     fun invalidate(videoId: String) {
@@ -57,5 +69,6 @@ internal class YouTubeStreamCache(
     companion object {
         const val DEFAULT_MAX_SIZE = 64
         const val DEFAULT_TTL_MS = 30L * 60L * 1000L
+        const val EXPIRE_SAFETY_MARGIN_MS = 5L * 60L * 1000L
     }
 }

@@ -17,6 +17,7 @@ import com.vimi.k7.innertube.stream.AudioStreamResolver
 import com.vimi.k7.innertube.stream.PlayerClients
 import com.vimi.k7.innertube.transport.INNER_TUBE_API_KEY
 import com.vimi.k7.innertube.transport.MusicApi
+import com.vimi.k7.innertube.transport.WEB_REMIX_VERSION
 import com.vimi.k7.innertube.transport.YouTubeHttp
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -265,7 +266,7 @@ internal class YouTubeStreamClient(
         if (cleanId.isBlank() || !isLoggedIn()) return false
         val client = org.json.JSONObject()
             .put("clientName", "WEB_REMIX")
-            .put("clientVersion", "1.20250101.01.00")
+            .put("clientVersion", WEB_REMIX_VERSION)
         val body = org.json.JSONObject()
             .put("context", org.json.JSONObject().put("client", client))
             .put("playlistId", cleanId)
@@ -282,7 +283,7 @@ internal class YouTubeStreamClient(
         if (cleanTitle.isBlank() || !isLoggedIn()) return null
         val client = org.json.JSONObject()
             .put("clientName", "WEB_REMIX")
-            .put("clientVersion", "1.20250101.01.00")
+            .put("clientVersion", WEB_REMIX_VERSION)
         val initialBatch = videoIds.take(50)
         val body = org.json.JSONObject()
             .put("context", org.json.JSONObject().put("client", client))
@@ -328,7 +329,7 @@ internal class YouTubeStreamClient(
         if (videoId.isBlank() || !isLoggedIn()) return false
         val client = org.json.JSONObject()
             .put("clientName", "WEB_REMIX")
-            .put("clientVersion", "1.20250101.01.00")
+            .put("clientVersion", WEB_REMIX_VERSION)
         val body = org.json.JSONObject()
             .put("context", org.json.JSONObject().put("client", client))
             .put("target", org.json.JSONObject().put("videoId", videoId))
@@ -341,7 +342,7 @@ internal class YouTubeStreamClient(
         if (cleanId.isBlank() || !isLoggedIn()) return false
         val client = org.json.JSONObject()
             .put("clientName", "WEB_REMIX")
-            .put("clientVersion", "1.20250101.01.00")
+            .put("clientVersion", WEB_REMIX_VERSION)
         val body = org.json.JSONObject()
             .put("context", org.json.JSONObject().put("client", client))
             .put("channelIds", org.json.JSONArray().put(cleanId))
@@ -413,7 +414,7 @@ internal class YouTubeStreamClient(
     ): PlaybackTrackingUrls? {
         authenticatedTrackingCache[videoId]?.let { return it }
         val jsonMediaType = "application/json".toMediaType()
-        val webRemixVersion = "1.20261117.06.00"
+        val webRemixVersion = WEB_REMIX_VERSION
         val webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         val hl = java.util.Locale.getDefault().language.takeIf { it.isNotBlank() } ?: "pt"
         val gl = java.util.Locale.getDefault().country.takeIf { it.isNotBlank() && it.length == 2 } ?: "BR"
@@ -544,7 +545,7 @@ internal class YouTubeStreamClient(
         if (!qualityPreferences.state.value.syncPlaybackHistoryToYouTube) return
         val cookies = sessionManager.getCookies()?.takeIf { it.isNotBlank() } ?: return
         val authHeader = YouTubeAuthUtils.getAuthorizationHeader(cookies, "https://music.youtube.com")
-        val clientVersion = "1.20260401.01.00"
+        val clientVersion = WEB_REMIX_VERSION
         val visitorData = youTubeHttp.visitorIdentity.cachedOrNull()
         runCatching {
             val tracking = fetchAuthenticatedTrackingUrls(
