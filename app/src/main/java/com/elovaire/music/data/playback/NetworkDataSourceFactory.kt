@@ -117,6 +117,7 @@ private class RoutingDataSource(
         } catch (failure: HttpDataSource.InvalidResponseCodeException) {
             if (failure.responseCode == 403 || failure.responseCode == 410) {
                 runCatching { httpSource.close() }
+                client.replaceTokenAfterPlaybackFailureBlocking(resolvedUrl)
                 client.invalidateStream(videoId)
                 val freshUrl = client.resolvePlaybackUrlBlocking(videoId)
                 try {

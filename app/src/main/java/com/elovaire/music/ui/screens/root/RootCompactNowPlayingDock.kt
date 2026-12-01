@@ -186,30 +186,33 @@ private fun StandaloneNowPlayingDock(
     val motionTransitions = rememberMotionTransitions()
     val artwork = rememberArtworkBitmap(song.artUri, size = 256)
     val gradient = rememberArtworkGradient(song.artUri).value
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val baseTint = elovaire.music.droidbeauty.app.ui.theme.LocalVersoColors.current.miniPlayerBase
-    val albumTint = gradient.first().copy(alpha = 0.5f)
+    val albumTint = gradient.first().copy(alpha = if (isDark) 0.34f else 0.16f)
     val resolvedSurface = albumTint.compositeOver(baseTint)
-    val contentColor = if (resolvedSurface.luminance() > 0.42f) InkText else Color.White
-    val secondaryContentColor = contentColor.copy(alpha = 0.72f)
-    val dockShape = RoundedCornerShape(ElovaireRadii.dock)
-    ForceDarkColorScheme {
-        ElovaireAnimatedVisibility(
-            visible = visible,
-            modifier = modifier,
-            enter = motionTransitions.compactBarEnter(suppressEnterAnimation),
-            exit = motionTransitions.compactBarExit(),
-            label = "CompactNowPlayingDockVisibility",
+    val contentColor = if (resolvedSurface.luminance() > 0.48f) InkText else Color.White
+    val dockShape = RoundedCornerShape(ElovaireRadii.pill)
+    ElovaireAnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = motionTransitions.compactBarEnter(suppressEnterAnimation),
+        exit = motionTransitions.compactBarExit(),
+        label = "CompactNowPlayingDockVisibility",
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = dockShape,
+            color = baseTint,
+            shadowElevation = if (isDark) 8.dp else 6.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.78f),
+            ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(dockShape)
-                    .background(baseTint)
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.06f else 0.04f),
-                        shape = dockShape,
-                    ),
+                    .clip(dockShape),
             ) {
                 val artworkBitmap = artwork.value
                 if (artworkBitmap != null) {
@@ -218,16 +221,14 @@ private fun StandaloneNowPlayingDock(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
+                            .matchParentSize()
                             .blur(48.dp),
-                        alpha = 1f,
+                        alpha = if (isDark) 0.55f else 0.22f,
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
+                        .matchParentSize()
                         .background(albumTint),
                 )
                 NowPlayingBar(
@@ -235,6 +236,7 @@ private fun StandaloneNowPlayingDock(
                     isPlaying = isPlaying,
                     progressState = progressState,
                     visible = visible,
+                    contentColor = contentColor,
                     onOpenPlayer = onOpenPlayer,
                     onTogglePlayback = onTogglePlayback,
                     onSkipPrevious = onSkipPrevious,
@@ -515,6 +517,7 @@ private fun NowPlayingBar(
     isPlaying: Boolean,
     progressState: MutableFloatState,
     visible: Boolean,
+    contentColor: Color,
     onOpenPlayer: (NowPlayingTransitionSnapshot?) -> Unit,
     onTogglePlayback: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -523,16 +526,11 @@ private fun NowPlayingBar(
     val motionSpecs = rememberMotionSpecs()
     val artwork = rememberArtworkBitmap(song.artUri, size = 192)
     val barGradient = rememberArtworkGradient(song.artUri).value
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val controlBaseTint = if (darkTheme) {
-        barGradient.last().copy(alpha = 0.28f).compositeOver(Color.Black.copy(alpha = 0.16f))
-    } else {
-        barGradient.last().copy(alpha = 0.22f).compositeOver(Color.White.copy(alpha = 0.16f))
-    }
-    val controlIconTint = if (controlBaseTint.luminance() > 0.42f) InkText else Color.White
-    val resolvedPrimaryTextColor = controlIconTint
-    val resolvedSecondaryTextColor = controlIconTint.copy(alpha = 0.72f)
-    val compactControlBackground = controlIconTint.copy(alpha = 0.2f)
+    val resolvedPrimaryTextColor = contentColor
+    val resolvedSecondaryTextColor = contentColor.copy(alpha = 0.68f)
+    val compactControlBackground = contentColor.copy(alpha = 0.11f)
+    val accentPrimary = MaterialTheme.colorScheme.primary
+    val accentOnPrimary = MaterialTheme.colorScheme.onPrimary
     val interactionSource = rememberElovaireInteractionSource()
     var dragOffsetX by remember(song.id) { mutableFloatStateOf(0f) }
     var isDragging by remember(song.id) { mutableStateOf(false) }
@@ -546,18 +544,13 @@ private fun NowPlayingBar(
         ),
         label = "MiniPlayerDragOffsetX",
     )
-    val dockShape = RoundedCornerShape(ElovaireRadii.dock)
+    val dockShape = RoundedCornerShape(ElovaireRadii.pill)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(dockShape)
             .onGloballyPositioned { barBounds = it.boundsInRoot() }
-            .background(Color.Transparent)
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.08f else 0.05f),
-                shape = dockShape,
-            ),
+            .background(Color.Transparent),
     ) {
         Box(
             modifier = Modifier
@@ -594,13 +587,13 @@ private fun NowPlayingBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(ElovaireSpacing.md),
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                    modifier = Modifier
-                        .weight(1f)
+                modifier = Modifier
+                    .weight(1f)
                     .graphicsLayer {
                         translationX = (if (isDragging) dragOffsetX else animatedDragOffsetX) * 0.18f
                     },
@@ -613,7 +606,7 @@ private fun NowPlayingBar(
                         .onGloballyPositioned { artworkBounds = it.boundsInRoot() }
                         .background(
                             MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(ElovaireRadii.artworkSmall),
+                            RoundedCornerShape(ElovaireRadii.tile),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -641,7 +634,7 @@ private fun NowPlayingBar(
                         if (artworkBitmap != null) {
                             Box(Modifier.fillMaxSize()) {
                                 ArtworkPaletteShadow(
-                                    cornerRadius = ElovaireRadii.artworkSmall,
+                                    cornerRadius = ElovaireRadii.tile,
                                     tint = barGradient.first(),
                                     blurRadius = 12.dp,
                                     verticalOffset = 4.dp,
@@ -654,14 +647,14 @@ private fun NowPlayingBar(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .align(Alignment.Center)
-                                        .clip(RoundedCornerShape(ElovaireRadii.artworkSmall)),
+                                        .clip(RoundedCornerShape(ElovaireRadii.tile)),
                                 )
                             }
                         } else {
                             Icon(
                                 painter = painterResource(id = if (song.mediaKind == AudioMediaKind.Audiobook) R.drawable.ic_lucide_book_headphones else R.drawable.ic_lucide_music),
                                 contentDescription = elovaire.music.droidbeauty.app.ui.i18n.localizedExternalAudioText(song.title, song.id, LocalAppLanguage.current),
-                                tint = controlIconTint.copy(alpha = 0.72f),
+                                tint = contentColor.copy(alpha = 0.72f),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -671,34 +664,57 @@ private fun NowPlayingBar(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.mediaTextStackGap),
                 ) {
-                    Text(
-                        text = elovaire.music.droidbeauty.app.ui.i18n.localizedExternalAudioText(song.title, song.id, LocalAppLanguage.current),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        color = resolvedPrimaryTextColor,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier.basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            animationMode = MarqueeAnimationMode.Immediately,
-                            repeatDelayMillis = 2500,
-                            initialDelayMillis = 2500,
-                            velocity = 24.dp,
-                        ),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = elovaire.music.droidbeauty.app.ui.i18n.localizedExternalAudioText(song.title, song.id, LocalAppLanguage.current),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            color = resolvedPrimaryTextColor,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    animationMode = MarqueeAnimationMode.Immediately,
+                                    repeatDelayMillis = 2500,
+                                    initialDelayMillis = 2500,
+                                    velocity = 24.dp,
+                                ),
+                        )
+                        if (song.isExplicit) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(contentColor.copy(alpha = 0.14f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "E",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = resolvedSecondaryTextColor,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = localizedArtistName(song.artist, LocalAppLanguage.current),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                         color = resolvedSecondaryTextColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .elovairePressScale(
                         enabled = visible,
-                        pressedScale = 0.94f,
+                        pressedScale = 0.92f,
                         animationSpec = motionSpecs.chromeRelease(),
                         interactionSource = interactionSource,
                         label = "MiniPlayerPlayButtonScale",
@@ -712,39 +728,35 @@ private fun NowPlayingBar(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val strokeWidth = 2.5.dp.toPx()
+                    val arcInset = strokeWidth / 2f + 1.dp.toPx()
+                    drawArc(
+                        color = accentPrimary.copy(alpha = 0.22f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(arcInset, arcInset),
+                        size = Size(size.width - (arcInset * 2f), size.height - (arcInset * 2f)),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        color = accentPrimary,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progressState.floatValue.coerceIn(0f, 1f),
+                        useCenter = false,
+                        topLeft = Offset(arcInset, arcInset),
+                        size = Size(size.width - (arcInset * 2f), size.height - (arcInset * 2f)),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(compactControlBackground),
+                        .background(accentPrimary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Canvas(
-                        modifier = Modifier.matchParentSize(),
-                    ) {
-                        val strokeWidth = size.minDimension * 0.1f
-                        val arcInset = strokeWidth / 2f + 2.2f
-                        val arcStart = -90f
-                        val arcSweep = 360f
-                        drawArc(
-                            color = controlIconTint.copy(alpha = 0.18f),
-                            startAngle = arcStart,
-                            sweepAngle = arcSweep,
-                            useCenter = false,
-                            topLeft = Offset(arcInset, arcInset),
-                            size = Size(size.width - (arcInset * 2f), size.height - (arcInset * 2f)),
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                        )
-                        drawArc(
-                            color = controlIconTint,
-                            startAngle = arcStart,
-                            sweepAngle = arcSweep * progressState.floatValue.coerceIn(0f, 1f),
-                            useCenter = false,
-                            topLeft = Offset(arcInset, arcInset),
-                            size = Size(size.width - (arcInset * 2f), size.height - (arcInset * 2f)),
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                        )
-                    }
                     AnimatedContent(
                         targetState = isPlaying,
                         transitionSpec = {
@@ -758,8 +770,8 @@ private fun NowPlayingBar(
                                 id = if (playing) R.drawable.ic_lucide_pause else R.drawable.ic_lucide_play,
                             ),
                             contentDescription = if (playing) pauseLabel(LocalAppLanguage.current) else playLabel(LocalAppLanguage.current),
-                            tint = controlIconTint,
-                            modifier = Modifier.size(18.dp),
+                            tint = accentOnPrimary,
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
@@ -767,10 +779,10 @@ private fun NowPlayingBar(
             val nextInteraction = rememberElovaireInteractionSource()
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .elovairePressScale(
                         enabled = visible,
-                        pressedScale = 0.94f,
+                        pressedScale = 0.92f,
                         animationSpec = motionSpecs.chromeRelease(),
                         interactionSource = nextInteraction,
                         label = "MiniPlayerNextButtonScale",
@@ -794,7 +806,7 @@ private fun NowPlayingBar(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_elovaire_forward_filled),
                         contentDescription = elovaire.music.droidbeauty.app.ui.i18n.playbackNavigationAccessibilityCopy(LocalAppLanguage.current).next,
-                        tint = controlIconTint,
+                        tint = contentColor,
                         modifier = Modifier.size(18.dp),
                     )
                 }

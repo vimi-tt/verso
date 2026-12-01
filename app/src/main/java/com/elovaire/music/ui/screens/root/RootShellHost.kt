@@ -212,6 +212,11 @@ internal fun BoxScope.RootPlayerLayerSlot(
     } else {
         null
     }
+    val downloadedQuality = currentSong?.audioQuality?.takeIf {
+        isCurrentSongYouTubeDownloaded &&
+            it.contains("kbps", ignoreCase = true) &&
+            playbackState.resolvedAudioQuality?.contains("kbps", ignoreCase = true) != true
+    }
     RootPlayerLayerHost(
         visible = chromeVisibility.showPlayerOverlay,
         playerLayerState = playerLayerState,
@@ -231,7 +236,7 @@ internal fun BoxScope.RootPlayerLayerSlot(
         resolvedCurrentAlbumTitle = trackLinks?.albumTitle,
         onOpenCurrentYouTubeAlbum = openCurrentYouTubeAlbum,
         resolvedCurrentStreamFormat = resolvedStreamFormatInfo?.format ?: playbackState.resolvedAudioFormat,
-        resolvedCurrentStreamQuality = resolvedStreamFormatInfo?.quality ?: playbackState.resolvedAudioQuality,
+        resolvedCurrentStreamQuality = resolvedStreamFormatInfo?.quality ?: downloadedQuality ?: playbackState.resolvedAudioQuality,
         isCurrentSongYouTubeDownloaded = isCurrentSongYouTubeDownloaded,
         isCurrentSongYouTubeDownloading = isCurrentSongYouTubeDownloading,
         onDownloadCurrentSong = youTubeDownloadManager?.let { manager ->

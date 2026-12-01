@@ -170,9 +170,9 @@ internal fun SettingsScreen(
     onSyncYouTubeAccount: () -> Unit = {},
     onSignOutYouTube: () -> Unit = {},
     youTubeQualityState: elovaire.music.droidbeauty.app.data.youtube.YouTubeQualitySettings = elovaire.music.droidbeauty.app.data.youtube.YouTubeQualitySettings(),
-    onWifiStreamingQualitySelected: (com.vimi.k7.innertube.stream.AudioPreference) -> Unit = {},
-    onCellularStreamingQualitySelected: (com.vimi.k7.innertube.stream.AudioPreference) -> Unit = {},
-    onDownloadQualitySelected: (com.vimi.k7.innertube.stream.AudioPreference) -> Unit = {},
+    onWifiStreamingQualitySelected: (com.verso.innertube.stream.AudioPreference) -> Unit = {},
+    onCellularStreamingQualitySelected: (com.verso.innertube.stream.AudioPreference) -> Unit = {},
+    onDownloadQualitySelected: (com.verso.innertube.stream.AudioPreference) -> Unit = {},
     onWifiOnlyDownloadsChanged: (Boolean) -> Unit = {},
     onAutoDownloadLikedOnWifiChanged: (Boolean) -> Unit = {},
     onPreferredLyricsProviderSelected: (elovaire.music.droidbeauty.app.data.youtube.LyricsProviderPreference) -> Unit = {},
@@ -975,11 +975,11 @@ internal fun SettingsScreen(
                 val qualityCopy = remember(appLanguage) {
                     elovaire.music.droidbeauty.app.ui.i18n.youtubeQualityCopy(appLanguage)
                 }
-                fun qualityLabel(pref: com.vimi.k7.innertube.stream.AudioPreference): String =
+                fun qualityLabel(pref: com.verso.innertube.stream.AudioPreference): String =
                     when (pref) {
-                        com.vimi.k7.innertube.stream.AudioPreference.HIGHEST -> qualityCopy.qualityHighest
-                        com.vimi.k7.innertube.stream.AudioPreference.BALANCED -> qualityCopy.qualityBalanced
-                        com.vimi.k7.innertube.stream.AudioPreference.LOWEST -> qualityCopy.qualityLowest
+                        com.verso.innertube.stream.AudioPreference.HIGHEST -> qualityCopy.qualityHighest
+                        com.verso.innertube.stream.AudioPreference.BALANCED -> qualityCopy.qualityBalanced
+                        com.verso.innertube.stream.AudioPreference.LOWEST -> qualityCopy.qualityLowest
                     }
                 var activeChoicePicker by remember { mutableStateOf<String?>(null) }
                 val context = androidx.compose.ui.platform.LocalContext.current
@@ -1154,9 +1154,9 @@ internal fun SettingsScreen(
                                     }
                                 } else {
                                     val prefs = listOf(
-                                        com.vimi.k7.innertube.stream.AudioPreference.HIGHEST,
-                                        com.vimi.k7.innertube.stream.AudioPreference.BALANCED,
-                                        com.vimi.k7.innertube.stream.AudioPreference.LOWEST,
+                                        com.verso.innertube.stream.AudioPreference.HIGHEST,
+                                        com.verso.innertube.stream.AudioPreference.BALANCED,
+                                        com.verso.innertube.stream.AudioPreference.LOWEST,
                                     )
                                     val currentPref = when (activeChoicePicker) {
                                         "wifi" -> youTubeQualityState.wifiStreamingQuality

@@ -110,6 +110,7 @@ internal fun YouTubeArtistScreen(
     var hasError by remember(artistId) { mutableStateOf(false) }
     var retryNonce by remember(artistId) { mutableIntStateOf(0) }
     var bioExpanded by remember(artistId) { mutableStateOf(false) }
+    var showAllTopSongs by remember(artistId) { mutableStateOf(false) }
     var subscriptionOverride by remember(artistId) { mutableStateOf<Boolean?>(null) }
     var isUpdatingSubscription by remember(artistId) { mutableStateOf(false) }
 
@@ -391,6 +392,9 @@ internal fun YouTubeArtistScreen(
                     }
 
                     if (page.topSongs.isNotEmpty()) {
+                        val allTopSongs = page.allSongs.ifEmpty { page.topSongs }
+                        val hasMoreTopSongs = allTopSongs.size > page.topSongs.size
+                        val displayedTopSongs = if (showAllTopSongs) allTopSongs else page.topSongs
                         item(key = "yt_artist_top_songs") {
                             Column(
                                 modifier = Modifier
@@ -411,34 +415,34 @@ internal fun YouTubeArtistScreen(
                                         ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    FilledTonalButton(
-                                        onClick = {
-                                            onPlaySongs(page.topSongs.first(), playableSongs, page.name)
-                                        },
-                                        shape = RoundedCornerShape(ElovaireRadii.pill),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                    ) {
-                                        Text(
-                                            text = ytCopy.playAll,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        )
+                                    if (hasMoreTopSongs) {
+                                        FilledTonalButton(
+                                            onClick = { showAllTopSongs = !showAllTopSongs },
+                                            shape = RoundedCornerShape(ElovaireRadii.pill),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                text = if (showAllTopSongs) ytCopy.showLess else ytCopy.showMore,
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            )
+                                        }
                                     }
                                 }
                                 ModuleCard(
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 ) {
-                                    Column {
-                                        page.topSongs.forEachIndexed { index, song ->
+                                    Column(modifier = Modifier.animateContentSize()) {
+                                        displayedTopSongs.forEachIndexed { index, song ->
                                             HomeRecentSongRow(
                                                 song = song,
                                                 isFavorite = song.id in favoriteSongIds,
                                                 onClick = { onPlaySongs(song, playableSongs, page.name) },
                                                 onToggleFavorite = { onToggleFavorite(song.id) },
-                                                showDivider = index != page.topSongs.lastIndex,
+                                                showDivider = index != displayedTopSongs.lastIndex,
                                             )
                                         }
                                     }

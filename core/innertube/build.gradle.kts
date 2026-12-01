@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.vimi.k7.innertube"
+    namespace = "com.verso.innertube"
     compileSdk = AppBuildConfig.Android.compileSdk
 
     defaultConfig {

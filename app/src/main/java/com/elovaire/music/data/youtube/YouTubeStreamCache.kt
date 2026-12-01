@@ -1,6 +1,8 @@
 package elovaire.music.droidbeauty.app.data.youtube
 
+import com.verso.innertube.stream.AudioPreference
 import java.util.concurrent.atomic.AtomicLong
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * In-memory LRU cache with TTL and generation-based invalidation for resolved
@@ -21,29 +23,59 @@ internal class YouTubeStreamCache(
             size > maxSize
     }
 
-    fun get(videoId: String): String? = synchronized(lock) {
-        val entry = entries[videoId] ?: return null
+    fun get(
+        videoId: String,
+        preference: AudioPreference = AudioPreference.HIGHEST,
+    ): String? = synchronized(lock) {
+        val key = cacheKey(videoId, preference)
+        val entry = entries[key] ?: return null
         if (entry.expiresAtMs <= nowMs()) {
-            entries.remove(videoId)
+            entries.remove(key)
             return null
         }
         entry.url
     }
 
-    fun put(videoId: String, url: String, generation: Long? = null) {
+    fun put(
+        videoId: String,
+        url: String,
+        preference: AudioPreference = AudioPreference.HIGHEST,
+        generation: Long? = null,
+    ) {
         if (videoId.isBlank() || url.isBlank()) return
         val now = nowMs()
+        val expiresAtMs = resolveExpiresAtMs(url, now)
         synchronized(lock) {
             if (generation != null && generation != generationCounter.get()) {
                 return
             }
-            entries[videoId] = Entry(url, now + ttlMs)
+            entries[cacheKey(videoId, preference)] = Entry(url, expiresAtMs)
         }
     }
 
-    fun invalidate(videoId: String) {
-        synchronized(lock) { entries.remove(videoId) }
+    fun put(videoId: String, url: String, generation: Long?) {
+        put(videoId, url, AudioPreference.HIGHEST, generation)
     }
+
+    private fun resolveExpiresAtMs(url: String, nowMs: Long): Long {
+        val expireSeconds = url.toHttpUrlOrNull()
+            ?.queryParameter("expire")
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
+            ?: return nowMs + ttlMs
+        val expireMs = expireSeconds * 1_000L
+        return (expireMs - EXPIRE_SAFETY_MARGIN_MS).coerceAtLeast(nowMs)
+    }
+
+    fun invalidate(videoId: String) {
+        val prefix = "$videoId:"
+        synchronized(lock) {
+            entries.keys.removeAll { it.startsWith(prefix) }
+        }
+    }
+
+    private fun cacheKey(videoId: String, preference: AudioPreference): String =
+        "$videoId:${preference.name}"
 
     fun invalidateAll() {
         synchronized(lock) {
@@ -56,6 +88,7 @@ internal class YouTubeStreamCache(
 
     companion object {
         const val DEFAULT_MAX_SIZE = 64
-        const val DEFAULT_TTL_MS = 5L * 60L * 1000L
+        const val DEFAULT_TTL_MS = 30L * 60L * 1000L
+        const val EXPIRE_SAFETY_MARGIN_MS = 5L * 60L * 1000L
     }
 }

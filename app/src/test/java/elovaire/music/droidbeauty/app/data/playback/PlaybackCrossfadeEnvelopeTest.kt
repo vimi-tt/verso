@@ -398,4 +398,12 @@ class PlaybackCrossfadeEnvelopeTest {
         assertEquals(frameCount.toLong(), accumulator.decodedFrameCount)
         assertEquals(20_000L, accumulator.finish().last().endMs)
     }
+
+    @Test
+    fun effectiveOutgoingMixOutMs_appliesSafetyMarginNearTrackEnd() {
+        assertEquals(19_880L, effectiveOutgoingMixOutMs(20_000L, 20_000L, 120L))
+        assertEquals(19_880L, effectiveOutgoingMixOutMs(19_950L, 20_000L, 120L))
+        assertEquals(18_500L, effectiveOutgoingMixOutMs(18_500L, 20_000L, 120L))
+        assertEquals(100L, effectiveOutgoingMixOutMs(100L, 100L, 120L))
+    }
 }

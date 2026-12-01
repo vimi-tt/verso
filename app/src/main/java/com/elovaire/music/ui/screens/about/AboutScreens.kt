@@ -1425,7 +1425,7 @@ internal fun localizedAboutDescription(
         AppLanguage.English -> description
     }.replace("Elovaire", "Verso").let { summary ->
         if (language == AppLanguage.English) summary else
-            "$summary\n\nAndroid/Kotlin & OkHttp (Apache-2.0) · NewPipe Extractor & BetterLyrics (GPL-3.0) · LRCLIB (MIT) · Lucide (ISC/MIT) · Geist (OFL-1.1) · jaudiotagger (LGPL)\n${elovaire.music.droidbeauty.app.ui.i18n.bundledLicensesLabel(language)}"
+            "$summary\n\nAndroid/Kotlin & OkHttp (Apache-2.0) · Metrolist, Kizzy, NewPipe Extractor & BetterLyrics (GPL-3.0) · LRCLIB (MIT) · Lucide (ISC/MIT) · Geist (OFL-1.1) · jaudiotagger (LGPL)\n${elovaire.music.droidbeauty.app.ui.i18n.bundledLicensesLabel(language)}"
     }
     else -> description
 }

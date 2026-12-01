@@ -6,7 +6,7 @@
 
 **A refined Android music player combining YouTube Music streaming, the Compasso continuous recommendation engine, full Spotify playlist import, Discord Rich Presence, an upgraded Crossfade engine, fast offline downloads, word-by-word synced lyrics, Last.fm & ListenBrainz scrobbling, and a shareable Recap.**
 
-[![Version](https://img.shields.io/badge/version-2.0-A855F7?style=for-the-badge)](https://github.com/vimi-tt/verso/releases)
+[![Version](https://img.shields.io/badge/version-2.2-A855F7?style=for-the-badge)](https://github.com/vimi-tt/verso/releases)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-0D0D0F?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose%20M3-3B82F6?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 
@@ -68,7 +68,7 @@
 ## Architecture & Modules
 
 - `:app` — Jetpack Compose Material 3 UI, playback engine (`Media3`), Compasso, Spotify import, downloads, Room & DataStore persistence, Glance widgets
-- `:core:innertube` — YouTube Music InnerTube API & stream resolution (`NewPipe Extractor`)
+- `:core:innertube` — YouTube Music InnerTube API & stream resolution (`NewPipe Extractor`, catalog parsers adapted from [Metrolist](https://github.com/mostafaalagamy/Metrolist))
 - `:core:kizzy` — Lightweight Discord Gateway v10 & Rich Presence client modeled after [Kizzy](https://github.com/dead8309/Kizzy)
 - `:macrobenchmark` — Startup & baseline profile benchmarks
 
@@ -77,7 +77,8 @@
 Verso is built with gratitude on top of open-source foundations:
 
 - **[Elovaire](https://github.com/droidbeauty/elovaire-music)** by [Droid Beauty](https://play.google.com/store/apps/dev?id=7791472155222642322) — Base player architecture and UI foundation
-- **[Kizzy](https://github.com/dead8309/Kizzy)** by [dead8309](https://github.com/dead8309) — Architectural inspiration for `:core:kizzy` Discord Rich Presence
+- **[Metrolist](https://github.com/mostafaalagamy/Metrolist)** by [mostafaalagamy](https://github.com/mostafaalagamy) — InnerTube catalog, charts, and home feed parsers (`GPL-3.0`)
+- **[Kizzy](https://github.com/dead8309/Kizzy)** by [dead8309](https://github.com/dead8309) — Architectural inspiration for `:core:kizzy` Discord Rich Presence (`GPL-3.0`)
 - **Jetpack Compose & Material 3 (`1.5.0`)** — Declarative UI, adaptive theming, and motion (`Apache-2.0`)
 - **AndroidX Media3 (ExoPlayer & Session)** — Dual-player crossfade, media session, and audio playback (`Apache-2.0`)
 - **AndroidX Room, DataStore, WorkManager, Glance & Security Crypto** — Persistence, background work, widgets, and Keystore encryption (`Apache-2.0`)
