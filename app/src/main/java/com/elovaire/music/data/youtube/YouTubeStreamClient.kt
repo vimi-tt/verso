@@ -19,6 +19,7 @@ import com.vimi.k7.innertube.transport.MusicApi
 import com.vimi.k7.innertube.transport.YouTubeHttp
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +52,7 @@ internal class YouTubeStreamClient(
     val qualityPreferences: YouTubeQualityPreferences = YouTubeQualityPreferences(context)
     private val resolvedFormats = ConcurrentHashMap<String, YouTubeResolvedStreamFormat>()
     private val resolvedLoudnessDb = ConcurrentHashMap<String, Float>()
+    private val inFlightResolutions = ConcurrentHashMap<Pair<String, AudioPreference>, CompletableDeferred<String>>()
     private val resolvedFormatSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val _resolvedFormatUpdates = MutableStateFlow(0L)
     val resolvedFormatUpdates: StateFlow<Long> = _resolvedFormatUpdates.asStateFlow()
@@ -108,6 +110,35 @@ internal class YouTubeStreamClient(
     suspend fun resolvePlaybackUrl(
         videoId: String,
         preference: AudioPreference = qualityPreferences.currentStreamingPreference(),
+    ): String {
+        streamCache.get(videoId)?.let { return it }
+        val key = videoId to preference
+        while (true) {
+            val existing = inFlightResolutions[key]
+            if (existing != null) {
+                return existing.await()
+            }
+            val created = CompletableDeferred<String>()
+            val raced = inFlightResolutions.putIfAbsent(key, created)
+            if (raced != null) {
+                return raced.await()
+            }
+            return try {
+                val resolved = resolvePlaybackUrlUncached(videoId, preference)
+                created.complete(resolved)
+                resolved
+            } catch (error: Throwable) {
+                created.completeExceptionally(error)
+                throw error
+            } finally {
+                inFlightResolutions.remove(key, created)
+            }
+        }
+    }
+
+    private suspend fun resolvePlaybackUrlUncached(
+        videoId: String,
+        preference: AudioPreference,
     ): String {
         streamCache.get(videoId)?.let { return it }
         val generation = streamCache.generation()

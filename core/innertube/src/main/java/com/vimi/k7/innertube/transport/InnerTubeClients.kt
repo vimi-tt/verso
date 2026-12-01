@@ -10,7 +10,7 @@ package com.vimi.k7.innertube.transport
  * [WEB_REMIX_VERSION]: a Chrome years older than the InnerTube build it claims
  * is self-inconsistent, which reads as synthetic traffic.
  */
-const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
 /**
  * The public InnerTube key of the WEB client.

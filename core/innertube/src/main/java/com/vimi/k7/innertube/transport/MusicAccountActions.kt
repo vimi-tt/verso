@@ -30,6 +30,8 @@ class MusicAccountActions(
     private val authenticatedTrackingCache = ConcurrentHashMap<String, PlaybackTrackingUrls>()
     @Volatile
     private var cachedSignatureTimestamp: Int? = null
+    @Volatile
+    private var cachedSignatureTimestampAtMs: Long = 0L
 
     fun renamePlaylist(playlistId: String, newName: String): Boolean {
         val cleanName = newName.trim()
@@ -280,7 +282,8 @@ class MusicAccountActions(
     }
 
     private fun resolveSignatureTimestamp(): Int {
-        cachedSignatureTimestamp?.let { return it }
+        val now = System.currentTimeMillis()
+        cachedSignatureTimestamp?.takeIf { now - cachedSignatureTimestampAtMs < SIGNATURE_TIMESTAMP_TTL_MS }?.let { return it }
         val resolved = runCatching {
             val homeReq = Request.Builder()
                 .url("https://music.youtube.com/")
@@ -305,7 +308,10 @@ class MusicAccountActions(
             Regex("""signatureTimestamp:(\d+)""").find(js)?.groupValues?.get(1)?.toIntOrNull()
         }.getOrNull()
         val finalSts = resolved ?: DEFAULT_SIGNATURE_TIMESTAMP
-        if (resolved != null) cachedSignatureTimestamp = resolved
+        if (resolved != null) {
+            cachedSignatureTimestamp = resolved
+            cachedSignatureTimestampAtMs = now
+        }
         return finalSts
     }
 
@@ -439,5 +445,6 @@ class MusicAccountActions(
     private companion object {
         const val HISTORY_TAG = "YouTubeHistory"
         const val DEFAULT_SIGNATURE_TIMESTAMP = 20774
+        const val SIGNATURE_TIMESTAMP_TTL_MS = 24L * 60L * 60L * 1000L
     }
 }

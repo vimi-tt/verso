@@ -1,6 +1,7 @@
 package com.vimi.k7.innertube.stream
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.vimi.k7.innertube.util.KLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,17 +37,47 @@ import org.json.JSONObject
  * which the hard cap kills on a slow connection.
  * @param region the content region the mint is made for.
  */
-class VisitorIdentity(
-    context: Context,
+class VisitorIdentity private constructor(
     private val quickHttp: OkHttpClient,
     private val pageHttp: OkHttpClient,
     private val webClientVersion: String,
     private val browserUserAgent: String,
     private val region: () -> String,
+    private val prefsProvider: () -> SharedPreferences,
 ) {
-    private val prefs by lazy {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    }
+    constructor(
+        context: Context,
+        quickHttp: OkHttpClient,
+        pageHttp: OkHttpClient,
+        webClientVersion: String,
+        browserUserAgent: String,
+        region: () -> String,
+    ) : this(
+        quickHttp = quickHttp,
+        pageHttp = pageHttp,
+        webClientVersion = webClientVersion,
+        browserUserAgent = browserUserAgent,
+        region = region,
+        prefsProvider = { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) },
+    )
+
+    internal constructor(
+        prefs: SharedPreferences,
+        quickHttp: OkHttpClient,
+        pageHttp: OkHttpClient,
+        webClientVersion: String,
+        browserUserAgent: String,
+        region: () -> String,
+    ) : this(
+        quickHttp = quickHttp,
+        pageHttp = pageHttp,
+        webClientVersion = webClientVersion,
+        browserUserAgent = browserUserAgent,
+        region = region,
+        prefsProvider = { prefs },
+    )
+
+    private val prefs by lazy { prefsProvider() }
 
     /**
      * Warm the token off the critical path, so the first playback of a
@@ -315,6 +346,13 @@ class VisitorIdentity(
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().remove(KEY_TOKEN).remove(KEY_TOKEN_AT).remove(KEY_VETTED)
             if (commitNow) editor.commit() else editor.apply()
+        }
+
+        internal fun resetForTest() {
+            cached = null
+            cachedAt = 0L
+            vetted = null
+            synchronized(signers) { signers.clear() }
         }
     }
 }

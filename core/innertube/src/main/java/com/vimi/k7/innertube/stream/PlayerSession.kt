@@ -205,8 +205,8 @@ class PlayerSession(
     ): PairOutcome {
         val candidates = listOf(
             PlayerClients.ANDROID_VR,
-            PlayerClients.ANDROID_MUSIC,
             PlayerClients.IOS,
+            PlayerClients.ANDROID_MUSIC,
             PlayerClients.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         )
         var anyIdentityRefused = false
