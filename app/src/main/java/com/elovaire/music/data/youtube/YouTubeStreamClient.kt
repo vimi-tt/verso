@@ -154,6 +154,14 @@ internal class YouTubeStreamClient(
         streamCache.invalidate(videoId)
     }
 
+    suspend fun replaceTokenAfterPlaybackFailure(failedUrl: String?) {
+        streamResolver.session.replaceAfterPlaybackFailure(failedUrl)
+    }
+
+    fun replaceTokenAfterPlaybackFailureBlocking(failedUrl: String?) = runBlocking {
+        replaceTokenAfterPlaybackFailure(failedUrl)
+    }
+
     fun clearStreamCache() {
         streamCache.invalidateAll()
         resolvedFormats.clear()

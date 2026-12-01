@@ -77,7 +77,9 @@ class AudioStreamResolver(
                 )
             }
 
-            val direct = session.visionOs(videoId)
+            val direct = session.visionOsVetted(videoId) { streamingData ->
+                pickAudio(streamingData, preference)?.url
+            }
             direct.answer?.let { answer ->
                 onResponse(videoId, answer.root)
                 pickAudioLogged(videoId, answer.streamingData, preference)
@@ -119,7 +121,9 @@ class AudioStreamResolver(
      */
     suspend fun forRawDownload(videoId: String, preference: AudioPreference = AudioPreference.HIGHEST): AudioResolution =
         withContext(Dispatchers.IO) {
-            val direct = session.visionOs(videoId)
+            val direct = session.visionOsVetted(videoId) { streamingData ->
+                pickRawAudioStream(streamingData, preference)?.url
+            }
             direct.answer?.let { pickRawAudioStream(it.streamingData, preference) }?.let { pick ->
                 BotCheckVerdict.clearOnSuccess()
                 return@withContext AudioResolution.Resolved(

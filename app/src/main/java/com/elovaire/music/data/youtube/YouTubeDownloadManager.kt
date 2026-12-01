@@ -201,7 +201,6 @@ internal class YouTubeDownloadManager(
             videoId = videoId,
             preference = qualitySettings.downloadQuality,
         )
-        val userAgent = userAgentForStreamUrl(resolvedUrl, PlayerClients.VISION_OS_USER_AGENT)
 
         val partFile = partFileFor(videoId)
         val targetFile = audioFileFor(videoId)
@@ -210,8 +209,8 @@ internal class YouTubeDownloadManager(
         downloadChunkedStream(
             videoId = videoId,
             song = song,
-            resolvedUrl = resolvedUrl,
-            userAgent = userAgent,
+            initialUrl = resolvedUrl,
+            preference = qualitySettings.downloadQuality,
             partFile = partFile,
         )
 
@@ -264,14 +263,18 @@ internal class YouTubeDownloadManager(
         }
     }
 
-    private fun downloadChunkedStream(
+    private suspend fun downloadChunkedStream(
         videoId: String,
         song: Song,
-        resolvedUrl: String,
-        userAgent: String,
+        initialUrl: String,
+        preference: com.vimi.k7.innertube.stream.AudioPreference,
         partFile: File,
     ) {
         val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
+        var currentUrl = initialUrl
+        var currentUserAgent = userAgentForStreamUrl(currentUrl, PlayerClients.VISION_OS_USER_AGENT)
+        val initialItag = extractItagFromUrl(initialUrl)
+        var forbiddenRetries = 0
         var offset = 0L
         var totalBytes = -1L
         var lastReportedPercent = -1
@@ -281,18 +284,24 @@ internal class YouTubeDownloadManager(
             while (true) {
                 val rangeEnd = offset + DOWNLOAD_CHUNK_SIZE - 1L
                 val request = Request.Builder()
-                    .url(resolvedUrl)
-                    .header("User-Agent", userAgent)
+                    .url(currentUrl)
+                    .header("User-Agent", currentUserAgent)
                     .header("Range", "bytes=$offset-$rangeEnd")
                     .build()
 
                 var shouldContinue = false
+                var shouldRetryWithFreshUrl = false
                 streamClient.okHttpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         if (response.code == 416 && offset > 0L) {
                             return@use
                         }
                         if (response.code == 403 || response.code == 410) {
+                            if (forbiddenRetries < MAX_FORBIDDEN_RETRIES) {
+                                forbiddenRetries += 1
+                                shouldRetryWithFreshUrl = true
+                                return@use
+                            }
                             streamClient.invalidateStream(videoId)
                         }
                         throw IOException("HTTP ${response.code} downloading $videoId")
@@ -346,6 +355,18 @@ internal class YouTubeDownloadManager(
                         (totalBytes <= 0L || offset < totalBytes)
                 }
 
+                if (shouldRetryWithFreshUrl) {
+                    streamClient.replaceTokenAfterPlaybackFailure(currentUrl)
+                    streamClient.invalidateStream(videoId)
+                    val freshUrl = streamClient.resolvePlaybackUrl(videoId, preference)
+                    val freshItag = extractItagFromUrl(freshUrl)
+                    if (offset > 0L && initialItag != null && freshItag != null && initialItag != freshItag) {
+                        throw IOException("Format changed on retry for $videoId ($initialItag -> $freshItag)")
+                    }
+                    currentUrl = freshUrl
+                    currentUserAgent = userAgentForStreamUrl(freshUrl, PlayerClients.VISION_OS_USER_AGENT)
+                    continue
+                }
                 if (!shouldContinue) break
             }
             output.flush()
@@ -493,8 +514,12 @@ internal class YouTubeDownloadManager(
         )
     }
 
+    private fun extractItagFromUrl(url: String): Int? =
+        runCatching { Uri.parse(url).getQueryParameter("itag")?.toIntOrNull() }.getOrNull()
+
     private companion object {
         const val DOWNLOAD_CHUNK_SIZE = 1024L * 1024L
         const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
+        const val MAX_FORBIDDEN_RETRIES = 2
     }
 }

@@ -172,6 +172,11 @@ class PlayerSession(
     suspend fun single(videoId: String, client: PlayerClient): PlayerAnswer =
         player(videoId, client, identity.current())
 
+    /** Replaces the token that signed [failedUrl] after a 403/410 from googlevideo. */
+    suspend fun replaceAfterPlaybackFailure(failedUrl: String?) {
+        identity.replaceAfterPlaybackFailure(failedUrl)
+    }
+
     /**
      * A blank token is not "no identity, carry on": the bot check refuses a
      * token-less call outright, so the mint happens before the request rather
