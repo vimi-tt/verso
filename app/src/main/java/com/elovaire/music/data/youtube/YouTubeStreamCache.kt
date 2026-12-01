@@ -56,6 +56,6 @@ internal class YouTubeStreamCache(
 
     companion object {
         const val DEFAULT_MAX_SIZE = 64
-        const val DEFAULT_TTL_MS = 5L * 60L * 1000L
+        const val DEFAULT_TTL_MS = 30L * 60L * 1000L
     }
 }

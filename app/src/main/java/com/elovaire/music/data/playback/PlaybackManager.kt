@@ -466,6 +466,7 @@ internal class PlaybackManager internal constructor(
             sleepTimerController.updateEndOfSongTarget(currentSong()?.id)
             applyPlaybackSpeedForCurrentSong()
             player.volume = targetPlayerOutputGain()
+            prefetchUpcomingSongIfNeeded()
             scheduleStatePublish()
         }
 
@@ -1371,6 +1372,7 @@ internal class PlaybackManager internal constructor(
             PlaybackRepeatMode.All -> Player.REPEAT_MODE_OFF
         }
         updateState()
+        prefetchUpcomingSongIfNeeded()
     }
 
     override fun toggleShuffle() {
@@ -1379,10 +1381,14 @@ internal class PlaybackManager internal constructor(
         crossfadeController.cancel()
         player.shuffleModeEnabled = !player.shuffleModeEnabled
         updateState()
+        prefetchUpcomingSongIfNeeded()
     }
 
     internal var onEndOfQueueReached: (suspend (currentSong: Song, currentQueue: List<Song>, currentIndex: Int) -> List<Song>?)? = null
+    internal var onPrefetchNextSong: (suspend (Song) -> Unit)? = null
     private var endOfQueueExtendJob: kotlinx.coroutines.Job? = null
+    private var prefetchNextSongJob: kotlinx.coroutines.Job? = null
+    private var lastPrefetchedSongKey: Pair<Long, String>? = null
 
     private fun handleEndOfQueueOrStop() {
         val extender = onEndOfQueueReached
@@ -1470,6 +1476,7 @@ internal class PlaybackManager internal constructor(
         if (!replacingEmptyQueue) {
             crossfadeController.onOutgoingQueueAppended(_state.value.queue)
             prepareCrossfadeIfPossible()
+            prefetchUpcomingSongIfNeeded()
         }
     }
 
@@ -1481,6 +1488,7 @@ internal class PlaybackManager internal constructor(
         if (!replacingEmptyQueue) {
             crossfadeController.onOutgoingQueueAppended(_state.value.queue)
             prepareCrossfadeIfPossible()
+            prefetchUpcomingSongIfNeeded()
         }
     }
 
@@ -1828,11 +1836,15 @@ internal class PlaybackManager internal constructor(
             startPositionMs = startPositionMs,
         )
         sleepTimerController.updateEndOfSongTarget(songs.getOrNull(startIndex)?.id)
+        prefetchUpcomingSongIfNeeded()
     }
 
     private fun stopAndClearQueue() {
         beginPlaybackOperation()
         endOfQueueExtendJob?.cancel()
+        prefetchNextSongJob?.cancel()
+        prefetchNextSongJob = null
+        lastPrefetchedSongKey = null
         crossfadeController.cancel()
         checkpointAudiobookProgress(force = true)
         cancelPauseFade(resetVolume = false)
@@ -2076,6 +2088,21 @@ internal class PlaybackManager internal constructor(
         updateState()
         incoming.volume = targetPlayerOutputGain()
         prepareCrossfadeIfPossible()
+        prefetchUpcomingSongIfNeeded()
+    }
+
+    private fun prefetchUpcomingSongIfNeeded() {
+        val prefetcher = onPrefetchNextSong ?: return
+        if (released.get() || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        val nextIndex = player.nextMediaItemIndex
+        val nextSong = _state.value.queue.getOrNull(nextIndex) ?: return
+        val key = nextSong.id to nextSong.uri.toString()
+        if (lastPrefetchedSongKey == key && prefetchNextSongJob?.isActive == true) return
+        lastPrefetchedSongKey = key
+        prefetchNextSongJob?.cancel()
+        prefetchNextSongJob = scope.launch {
+            runCatching { prefetcher(nextSong) }
+        }
     }
 
     private fun resumePlayback() {

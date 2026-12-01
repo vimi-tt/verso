@@ -360,6 +360,9 @@ internal class AppServices(
                 currentIndex = currentIndex,
             )
         }
+        onPrefetchNextSong = { song ->
+            youTubeCatalogRepository.prefetchStream(song)
+        }
     }
     private val widgetUpdateRuntimeDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WidgetUpdateRuntime(
