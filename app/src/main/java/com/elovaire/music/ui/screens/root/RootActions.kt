@@ -131,6 +131,14 @@ internal class RootPlaybackActions internal constructor(
         songs.forEach(playbackManager::enqueueSong)
     }
 
+    fun playNextAlbum(album: Album) {
+        playbackManager.playNext(album.songs)
+    }
+
+    fun playNextSongs(songs: List<Song>) {
+        playbackManager.playNext(songs)
+    }
+
     fun playAudiobook(
         book: Audiobook,
         part: AudiobookPart? = null,

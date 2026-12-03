@@ -278,6 +278,7 @@ internal fun RootRouteGraph(
                 downloadsState = downloadsState,
                 favoriteSongIds = routeState.appState.favoriteSongIds,
                 bottomPadding = padding.bottomContent,
+                totalDownloadsSizeBytes = youTubeDownloadManager.totalDownloadsSizeBytes(),
                 onBack = { navState.navController.popBackStack() },
                 onPlaySong = { song, queue, label ->
                     routeActions.playback.playSongQueue(
@@ -298,6 +299,10 @@ internal fun RootRouteGraph(
                     )
                 },
                 onCancelDownload = youTubeDownloadManager::cancelDownload,
+                onRetryDownload = youTubeDownloadManager::retryDownload,
+                onRetryAllFailed = youTubeDownloadManager::retryAllFailed,
+                onRemoveCollectionDownload = youTubeDownloadManager::removeCollectionDownload,
+                onClearAllDownloads = youTubeDownloadManager::clearAllDownloads,
                 onToggleFavorite = routeActions.playlists::toggleFavorite,
             )
         }
@@ -452,6 +457,7 @@ internal fun RootRouteGraph(
                 onDownloadPlaylist = { songs, collection ->
                     youTubeDownloadManager.enqueueCollection(songs, collection)
                 },
+                onRemovePlaylistDownload = youTubeDownloadManager::removeCollectionDownload,
                 onUpdateCoverImage = onUpdatePlaylistCover,
                 onExportToYouTube = if (ytAccountState.isLoggedIn) {
                     { title, songs ->
@@ -636,7 +642,10 @@ internal fun RootRouteGraph(
                         )
                     }
                 },
+                onPlayNextSongs = routeActions.playback::playNextSongs,
+                onAddSongsToQueue = routeActions.playback::enqueueSongs,
                 onDownloadCollection = youTubeDownloadManager::enqueueCollection,
+                onRemoveCollectionDownload = youTubeDownloadManager::removeCollectionDownload,
                 onToggleFavorite = routeActions.playlists::toggleFavorite,
             )
         }

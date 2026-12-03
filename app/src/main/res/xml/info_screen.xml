@@ -67,6 +67,14 @@
                 url="https://github.com/dead8309/Kizzy" />
         </entry>
         <entry
+            title="Mochy Music (GPL-3.0)"
+            description="Crossmix and dual-player crossfade audio engine"
+            logoUrl="https://github.com/realidkroo.png?size=256">
+            <link
+                label="Website"
+                url="https://github.com/realidkroo/Mochy-Music" />
+        </entry>
+        <entry
             title="Android Developer"
             logoUrl="https://github.com/android.png?size=256">
             <link

@@ -117,7 +117,7 @@ internal fun BoxScope.RootChromeHost(
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
-                        bottom = if (showCompactBottomNavigation) bottomNavHeight + 8.dp else navigationBarInsetDp() + 10.dp,
+                        bottom = if (showCompactBottomNavigation) bottomNavHeight + 2.dp else navigationBarInsetDp() + 8.dp,
                     )
             }
             Box(

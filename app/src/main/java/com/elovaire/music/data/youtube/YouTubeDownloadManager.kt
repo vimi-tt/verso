@@ -156,6 +156,20 @@ internal class YouTubeDownloadManager(
         removeTask(videoId)
     }
 
+    fun retryDownload(videoId: String) {
+        val task = _state.value.activeDownloads.firstOrNull { it.videoId == videoId } ?: return
+        cancelDownload(videoId)
+        enqueueDownload(task.song)
+    }
+
+    fun retryAllFailed() {
+        val failedTasks = _state.value.activeDownloads.filter { it.status == YouTubeDownloadStatus.Failed }
+        failedTasks.forEach { task ->
+            cancelDownload(task.videoId)
+            enqueueDownload(task.song)
+        }
+    }
+
     fun removeDownload(videoId: String) {
         cancelDownload(videoId)
         deleteAudioFiles(videoId)
@@ -163,11 +177,56 @@ internal class YouTubeDownloadManager(
             val remaining = _state.value.downloadedSongs.filterNot {
                 YouTubeUri.videoId(it.uri) == videoId
             }
+            val remainingVideoIds = remaining.mapNotNull { YouTubeUri.videoId(it.uri) }.toSet()
+            val updatedCollections = _state.value.downloadedCollections.filter { collection ->
+                collection.songs.any { YouTubeUri.videoId(it.uri) in remainingVideoIds }
+            }
             persistIndexLocked(remaining)
+            if (updatedCollections.size != _state.value.downloadedCollections.size) {
+                persistCollectionsLocked(updatedCollections)
+            }
             _state.update { current ->
                 current.copy(
                     downloadedSongs = remaining,
-                    downloadedVideoIds = remaining.mapNotNull { YouTubeUri.videoId(it.uri) }.toSet(),
+                    downloadedVideoIds = remainingVideoIds,
+                    downloadedCollections = updatedCollections,
+                )
+            }
+        }
+    }
+
+    fun removeCollectionDownload(
+        collectionId: String,
+        fallbackSongs: List<Song> = emptyList(),
+    ) {
+        val targetCollection = _state.value.downloadedCollections.firstOrNull { it.id == collectionId }
+        val songsToEvaluate = (targetCollection?.songs ?: fallbackSongs)
+            .mapNotNull { YouTubeUri.videoId(it.uri) }
+            .toSet()
+
+        val remainingCollections = _state.value.downloadedCollections.filterNot { it.id == collectionId }
+        val videoIdsKeptByOtherCollections = remainingCollections
+            .flatMap { it.songs }
+            .mapNotNull { YouTubeUri.videoId(it.uri) }
+            .toSet()
+
+        val videoIdsToRemove = songsToEvaluate - videoIdsKeptByOtherCollections
+        videoIdsToRemove.forEach { videoId ->
+            cancelDownload(videoId)
+            deleteAudioFiles(videoId)
+        }
+
+        synchronized(indexLock) {
+            val remainingSongs = _state.value.downloadedSongs.filterNot {
+                YouTubeUri.videoId(it.uri) in videoIdsToRemove
+            }
+            persistIndexLocked(remainingSongs)
+            persistCollectionsLocked(remainingCollections)
+            _state.update { current ->
+                current.copy(
+                    downloadedSongs = remainingSongs,
+                    downloadedVideoIds = remainingSongs.mapNotNull { YouTubeUri.videoId(it.uri) }.toSet(),
+                    downloadedCollections = remainingCollections,
                 )
             }
         }

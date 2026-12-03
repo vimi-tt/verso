@@ -113,6 +113,8 @@ internal fun PlaylistDetailScreen(
     onBack: () -> Unit,
     onPlayPlaylist: (List<Song>, String) -> Unit,
     onShufflePlaylist: (List<Song>, String) -> Unit,
+    onPlayNextPlaylist: ((List<Song>) -> Unit)? = null,
+    onAddPlaylistToQueue: ((List<Song>) -> Unit)? = null,
     onSongSelected: (Song, List<Song>) -> Unit,
     onUpdateSongOrder: (List<Long>) -> PlaylistMutationRequest,
     onRenamePlaylist: (Long, String) -> PlaylistMutationRequest,
@@ -120,6 +122,7 @@ internal fun PlaylistDetailScreen(
     coverUriOverride: String? = null,
     downloadedVideoIds: Set<String> = emptySet(),
     onDownloadPlaylist: ((List<Song>, elovaire.music.droidbeauty.app.data.youtube.YouTubeDownloadedCollection) -> Unit)? = null,
+    onRemovePlaylistDownload: ((String, List<Song>) -> Unit)? = null,
     onDeletePlaylist: ((Long) -> PlaylistMutationRequest)? = null,
     onUpdateCoverImage: ((Long, String) -> Unit)? = null,
     onExportToYouTube: (suspend (String, List<Song>) -> Boolean)? = null,
@@ -194,6 +197,7 @@ internal fun PlaylistDetailScreen(
     }
     var activelyDraggedSongId by rememberSaveable(playlistState.id) { mutableStateOf<Long?>(null) }
     var showEditModeMenu by rememberSaveable(playlistState.id) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(playlistState.id) { mutableStateOf("") }
     var showRenameDialog by rememberSaveable(playlistState.id) { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable(playlistState.id) { mutableStateOf(false) }
     var isSaving by rememberSaveable(playlistState.id) { mutableStateOf(false) }
@@ -241,6 +245,18 @@ internal fun PlaylistDetailScreen(
         label = "playlist_edit_menu_top_inset",
     )
     val deleteLabel = uiPhrase(language, UiPhrase.Delete)
+    val displayedSongs = remember(playlistSongs, searchQuery, editMode) {
+        val q = searchQuery.trim()
+        if (editMode || q.isEmpty()) {
+            playlistSongs
+        } else {
+            playlistSongs.filter { song ->
+                song.title.contains(q, ignoreCase = true) ||
+                    song.artist.contains(q, ignoreCase = true) ||
+                    song.album.contains(q, ignoreCase = true)
+            }
+        }
+    }
     val topBarActions = remember(
         editMode,
         editDraft,
@@ -462,6 +478,26 @@ internal fun PlaylistDetailScreen(
                                 iconSize = 18.dp,
                                 onClick = { onShufflePlaylist(playlistSongs, playlistState.name) },
                             )
+                            if (onPlayNextPlaylist != null && playlistSongs.isNotEmpty()) {
+                                AlbumHeaderActionButton(
+                                    iconResId = R.drawable.ic_lucide_play,
+                                    contentDescription = elovaire.music.droidbeauty.app.ui.i18n.playNextLabel(language),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    iconSize = 18.dp,
+                                    onClick = { onPlayNextPlaylist(playlistSongs) },
+                                )
+                            }
+                            if (onAddPlaylistToQueue != null && playlistSongs.isNotEmpty()) {
+                                AlbumHeaderActionButton(
+                                    iconResId = R.drawable.ic_lucide_plus,
+                                    contentDescription = uiPhrase(language, UiPhrase.AddToQueue),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    iconSize = 18.dp,
+                                    onClick = { onAddPlaylistToQueue(playlistSongs) },
+                                )
+                            }
                             val downloadableYouTubeSongs = remember(playlistSongs) {
                                 playlistSongs.filter { elovaire.music.droidbeauty.app.data.youtube.YouTubeUri.isYouTubeUri(it.uri) }
                             }
@@ -480,7 +516,15 @@ internal fun PlaylistDetailScreen(
                                     backgroundColor = if (allDownloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                     iconSize = 18.dp,
                                     onClick = {
-                                        if (!allDownloaded) {
+                                        val isPt = language == elovaire.music.droidbeauty.app.domain.model.AppLanguage.Portuguese
+                                        val isEs = language == elovaire.music.droidbeauty.app.domain.model.AppLanguage.Spanish
+                                        if (allDownloaded) {
+                                            onRemovePlaylistDownload?.invoke(
+                                                "local_pl_${playlistState.id}",
+                                                downloadableYouTubeSongs,
+                                            )
+                                            android.widget.Toast.makeText(context, dlCopy.removeDownloadAction, android.widget.Toast.LENGTH_SHORT).show()
+                                        } else {
                                             onDownloadPlaylist(
                                                 downloadableYouTubeSongs,
                                                 elovaire.music.droidbeauty.app.data.youtube.YouTubeDownloadedCollection(
@@ -492,8 +536,6 @@ internal fun PlaylistDetailScreen(
                                                     songs = downloadableYouTubeSongs,
                                                 ),
                                             )
-                                            val isPt = language == elovaire.music.droidbeauty.app.domain.model.AppLanguage.Portuguese
-                                            val isEs = language == elovaire.music.droidbeauty.app.domain.model.AppLanguage.Spanish
                                             val msg = when {
                                                 isPt -> "Baixando ${downloadableYouTubeSongs.size} faixas"
                                                 isEs -> "Descargando ${downloadableYouTubeSongs.size} canciones"
@@ -566,7 +608,17 @@ internal fun PlaylistDetailScreen(
                         }
                     }
                 }
-                if (playlistSongs.isNotEmpty()) {
+                if (playlistSongs.isNotEmpty() && !editMode) {
+                    item(key = "playlist_filter_search") {
+                        CollectionFilterSearchBar(
+                            query = searchQuery,
+                            placeholder = commonUiCopy(language).search,
+                            clearCd = elovaire.music.droidbeauty.app.ui.i18n.searchCopy(language).clearSearch,
+                            onQueryChange = { searchQuery = it },
+                            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                        )
+                    }
+                } else if (playlistSongs.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.size(18.dp))
                     }
@@ -597,13 +649,13 @@ internal fun PlaylistDetailScreen(
                     }
                 } else {
                     itemsIndexed(
-                        items = playlistSongs,
+                        items = displayedSongs,
                         key = { _, song -> song.id },
                         contentType = { _, _ -> "playlist_song_row" },
                     ) { index, song ->
                         GroupedListRowContainer(
                             index = index,
-                            lastIndex = playlistSongs.lastIndex,
+                            lastIndex = displayedSongs.lastIndex,
                             modifier = Modifier
                                 .animateItem(
                                     placementSpec = motionSpecs.listPlacement(),

@@ -257,11 +257,6 @@ internal class PlaybackManager internal constructor(
     private val extractorsFactory = DefaultExtractorsFactory()
         .setConstantBitrateSeekingEnabled(true)
     private val dataSourceFactory: DataSource.Factory = playbackDataSourceFactory ?: DefaultDataSource.Factory(appContext)
-    private val crossfadeCueAnalyzer = CrossfadeCueAnalyzer(
-        context = appContext,
-        scope = scope,
-        clock = clock,
-    )
     private val audioSinkRecoveryGuard = AudioSinkRecoveryGuard()
     private val playerFactory = PlaybackPlayerFactory(
         context = appContext,
@@ -326,13 +321,31 @@ internal class PlaybackManager internal constructor(
     private val playerObserverBindings = IdentityHashMap<ExoPlayer, Player.Listener>()
     private val playerAnalyticsBindings = IdentityHashMap<ExoPlayer, AnalyticsListener>()
     private val crossfadeController = PlaybackCrossfadeController(
+        context = appContext,
         handler = playbackHandler,
         scope = scope,
-        cueAnalyzer = crossfadeCueAnalyzer,
+        dataSourceFactory = dataSourceFactory,
         createPlayer = { createPlayer(enableSignalProcessing = true) },
+        processorFor = playerFactory::crossmixProcessorFor,
         releasePlayer = ::releasePlayer,
         onPromote = { outgoing, incoming -> promoteCrossfadePlayer(outgoing, incoming) },
-        onFailed = { scheduleStatePublish() },
+        onFadeCompleted = {
+            if (!released.get()) {
+                prepareCrossfadeIfPossible()
+                scheduleStatePublish()
+            }
+        },
+        currentPlayerProvider = { player },
+        targetGainProvider = ::targetPlayerOutputGain,
+        crossfadeBlockerProvider = {
+            when {
+                !crossfadeEnabled -> "Crossfade disabled"
+                isDirectPlaybackActive -> "Direct playback active"
+                player.repeatMode == Player.REPEAT_MODE_ONE -> "Repeat one active"
+                sleepTimerState.value.option == SleepTimerOption.EndOfSong -> "End of song sleep timer active"
+                else -> null
+            }
+        },
         clock = clock,
         language = { appLanguage.value },
     )
@@ -467,6 +480,7 @@ internal class PlaybackManager internal constructor(
             applyPlaybackSpeedForCurrentSong()
             player.volume = targetPlayerOutputGain()
             prefetchUpcomingSongIfNeeded()
+            prepareCrossfadeIfPossible()
             scheduleStatePublish()
         }
 
@@ -503,6 +517,7 @@ internal class PlaybackManager internal constructor(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (released.get()) return
+            crossfadeController.syncPauseResume(isPlaying)
             if (isPlaying) {
                 prepareCrossfadeIfPossible()
             } else if (
@@ -1071,6 +1086,7 @@ internal class PlaybackManager internal constructor(
     }
 
     private fun releasePlayer(target: ExoPlayer) {
+        playerFactory.removeCrossmixProcessor(target)
         playerResourceLeases.remove(target)?.close()
         runCatching { target.release() }
     }
@@ -1301,6 +1317,7 @@ internal class PlaybackManager internal constructor(
         checkpointAudiobookProgress(force = true)
         publishProgressSnapshot(force = true)
         updateState()
+        prepareCrossfadeIfPossible()
     }
 
     override fun setPlaybackSpeed(speed: Float) {
@@ -1437,11 +1454,41 @@ internal class PlaybackManager internal constructor(
 
     override fun skipNext() {
         if (released.get()) return
-        crossfadeController.cancel()
+        val advanced = CrossfadeAdvancedSettings.state.value
+        val shouldManualFade = crossfadeEnabled &&
+            !isDirectPlaybackActive &&
+            player.isPlaying &&
+            advanced.manualSkipFade
         cancelPauseFade()
         clearInterruptionResumeState()
+        val nextIndex = player.nextMediaItemIndex
+        val queue = _state.value.queue
+        val outSong = currentSong()
+        val inSong = queue.getOrNull(nextIndex)
+        if (shouldManualFade && outSong != null && inSong != null && nextIndex in queue.indices) {
+            crossfadeController.cancel()
+            val blended = crossfadeController.manualSkipFade(
+                primary = player,
+                queue = queue,
+                targetQueueIndex = nextIndex,
+                outgoingSong = outSong,
+                incomingSong = inSong,
+                outgoingGain = effectivePlayerGain(outSong),
+                incomingGain = effectivePlayerGain(inSong),
+                fadeDurationMs = crossfadeDurationMs.coerceAtMost(2_500L),
+                curve = advanced.curve,
+            )
+            if (blended) {
+                updateState()
+                return
+            }
+        }
+        crossfadeController.cancel()
         if (player.hasNextMediaItem()) {
             player.seekToNextMediaItem()
+            if (shouldManualFade) {
+                startPlaybackWithFadeIn(ResumeFadeReason.Manual)
+            }
             updateState()
         } else {
             handleEndOfQueueOrStop()
@@ -1450,6 +1497,10 @@ internal class PlaybackManager internal constructor(
 
     override fun skipPrevious() {
         if (released.get()) return
+        val shouldManualFade = crossfadeEnabled &&
+            !isDirectPlaybackActive &&
+            player.isPlaying &&
+            CrossfadeAdvancedSettings.state.value.manualSkipFade
         crossfadeController.cancel()
         cancelPauseFade()
         clearInterruptionResumeState()
@@ -1457,6 +1508,9 @@ internal class PlaybackManager internal constructor(
             player.seekTo(0)
         } else if (player.hasPreviousMediaItem()) {
             player.seekToPreviousMediaItem()
+            if (shouldManualFade) {
+                startPlaybackWithFadeIn(ResumeFadeReason.Manual)
+            }
         } else {
             stopAndClearQueue()
         }
@@ -1492,16 +1546,48 @@ internal class PlaybackManager internal constructor(
         }
     }
 
+    override fun playNext(song: Song) {
+        if (released.get()) return
+        val replacingEmptyQueue = _state.value.queue.isEmpty() || player.mediaItemCount == 0
+        crossfadeController.cancel()
+        queueController.playNext(song)
+        if (!replacingEmptyQueue) {
+            prepareCrossfadeIfPossible()
+            prefetchUpcomingSongIfNeeded()
+        }
+    }
+
+    override fun playNext(songs: List<Song>) {
+        if (released.get() || songs.isEmpty()) return
+        val replacingEmptyQueue = _state.value.queue.isEmpty() || player.mediaItemCount == 0
+        crossfadeController.cancel()
+        queueController.playNext(songs)
+        if (!replacingEmptyQueue) {
+            prepareCrossfadeIfPossible()
+            prefetchUpcomingSongIfNeeded()
+        }
+    }
+
     override fun replaceUpcomingQueue(songs: List<Song>) {
         if (released.get()) return
         crossfadeController.cancel()
         queueController.replaceUpcomingQueue(songs)
+        prepareCrossfadeIfPossible()
+        prefetchUpcomingSongIfNeeded()
     }
 
     override fun removeQueueIndex(index: Int) {
         if (released.get()) return
         crossfadeController.cancel()
         queueController.removeQueueIndex(index)
+    }
+
+    override fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        if (released.get()) return
+        crossfadeController.cancel()
+        queueController.moveQueueItem(fromIndex, toIndex)
+        prepareCrossfadeIfPossible()
+        prefetchUpcomingSongIfNeeded()
     }
 
     override fun removeSongsFromQueue(songIds: Set<Long>) {
@@ -2080,14 +2166,12 @@ internal class PlaybackManager internal constructor(
         )
         sessionOwner.setPlayer(commandGatewayPlayer)
         _playerInstanceVersion.value += 1L
-        releasePlayer(outgoing)
+        // Keep outgoing alive while crossfade ramps out; Mochy controller releases it on completion.
         sleepTimerController.updateEndOfSongTarget(currentSong()?.id)
         bitPerfectUsbManager.updateEffectsActive(hasActiveSignalAlteringEffects())
         applyPlaybackSpeedForCurrentSong()
         scheduleAudioPathReevaluation("crossfade-promote", audioPathReevaluationDelayForTransition())
         updateState()
-        incoming.volume = targetPlayerOutputGain()
-        prepareCrossfadeIfPossible()
         prefetchUpcomingSongIfNeeded()
     }
 

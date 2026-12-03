@@ -98,7 +98,10 @@ internal fun YouTubeCollectionScreen(
     onBack: () -> Unit,
     onPlaySongs: (Song, List<Song>, String) -> Unit,
     onShuffleSongs: (List<Song>, String) -> Unit,
+    onPlayNextSongs: ((List<Song>) -> Unit)? = null,
+    onAddSongsToQueue: ((List<Song>) -> Unit)? = null,
     onDownloadCollection: ((List<Song>, YouTubeDownloadedCollection) -> Unit)? = null,
+    onRemoveCollectionDownload: ((String, List<Song>) -> Unit)? = null,
     onToggleFavorite: (Long) -> Unit,
 ) {
     val language = LocalAppLanguage.current
@@ -451,7 +454,9 @@ internal fun YouTubeCollectionScreen(
                                 highlighted = isCollectionDownloaded,
                                 isLoading = isCollectionDownloading && !isCollectionDownloaded,
                                 onClick = {
-                                    if (!isCollectionDownloaded) {
+                                    if (isCollectionDownloaded || isCollectionDownloading) {
+                                        onRemoveCollectionDownload?.invoke(collectionId, songs)
+                                    } else {
                                         onDownloadCollection(
                                             songs,
                                             YouTubeDownloadedCollection(
@@ -491,6 +496,51 @@ internal fun YouTubeCollectionScreen(
                                 highlighted = editMode,
                                 onClick = { editMode = !editMode },
                             )
+                        }
+                    }
+                }
+                if (onPlayNextSongs != null || onAddSongsToQueue != null) {
+                    item(key = "yt_collection_queue_actions") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onPlayNextSongs != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                        .semantics { role = Role.Button }
+                                        .elovaireClickable { onPlayNextSongs(songs) }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = elovaire.music.droidbeauty.app.ui.i18n.playNextLabel(language),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            if (onAddSongsToQueue != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                        .semantics { role = Role.Button }
+                                        .elovaireClickable { onAddSongsToQueue(songs) }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = elovaire.music.droidbeauty.app.ui.i18n.uiPhrase(
+                                            language,
+                                            elovaire.music.droidbeauty.app.ui.i18n.UiPhrase.AddToQueue,
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1046,15 +1096,16 @@ internal fun YouTubeCollectionScreen(
 }
 
 @Composable
-private fun CollectionFilterSearchBar(
+internal fun CollectionFilterSearchBar(
     query: String,
     placeholder: String,
     clearCd: String,
     onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(ElovaireRadii.pill))
             .background(colorScheme.surfaceContainerHigh)

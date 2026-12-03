@@ -296,6 +296,7 @@ internal fun LibraryCollectionRouteHost(
         onAlbumSelected = { album, origin ->
             routeActions.openAlbum(album, origin, AlbumOpenSource.LibraryAlbums)
         },
+        onPlayNextAlbum = routeActions.playback::playNextAlbum,
         onAddAlbumToQueue = routeActions::enqueueAlbum,
         onSongSelected = { song, queue ->
             if (kind == LibraryCollectionKind.Songs) {
@@ -338,6 +339,7 @@ internal fun RecentlyAddedRouteHost(
         bottomPadding = padding.detailBottom,
         onBack = routeActions::navigateUp,
         onAlbumSelected = { album, origin -> routeActions.openAlbum(album, origin, AlbumOpenSource.LibraryAlbums) },
+        onPlayNextAlbum = routeActions.playback::playNextAlbum,
         onAddAlbumToQueue = routeActions::enqueueAlbum,
         onAddAlbumToPlaylist = routeActions.playlists::addAlbumToPlaylist,
         onCreatePlaylist = routeActions.playlists::createPlaylist,
@@ -367,6 +369,7 @@ internal fun GenreRouteHost(
         onAlbumSelected = { album, origin ->
             routeActions.openAlbum(album, origin, AlbumOpenSource.GenreDetail)
         },
+        onPlayNextAlbum = routeActions.playback::playNextAlbum,
         onAddAlbumToQueue = routeActions::enqueueAlbum,
         onAddAlbumToPlaylist = routeActions.playlists::addAlbumToPlaylist,
         onCreatePlaylist = routeActions.playlists::createPlaylist,

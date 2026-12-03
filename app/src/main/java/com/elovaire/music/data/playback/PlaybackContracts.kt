@@ -55,6 +55,13 @@ interface PlaybackQueueCommands {
         songs.forEach(::enqueueSong)
     }
 
+    fun playNext(song: Song)
+
+    fun playNext(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        songs.asReversed().forEach(::playNext)
+    }
+
     fun replaceUpcomingQueue(songs: List<Song>) {}
 }
 
@@ -71,6 +78,7 @@ interface NowPlayingPlayback : PlaybackReader, PlaybackController, PlaybackQueue
     fun setSleepTimer(option: SleepTimerOption)
     fun playQueueIndex(index: Int)
     fun removeQueueIndex(index: Int)
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {}
     fun beginScrub()
     fun updateScrubPosition(positionMs: Long)
     fun finishScrub(positionMs: Long)

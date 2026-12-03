@@ -53,6 +53,21 @@ internal fun rememberRootActionRuntime(
         onDeleteSongsFromDevice = deleteController::deleteSongsFromDevice,
         openAlbum = uiRuntime.openAlbum,
         navigateToAlbumId = { albumId -> uiRuntime.navigationState.navigateTo(Routes.album(albumId)) },
+        navigateToArtist = { artistName -> uiRuntime.navigationState.navigateTo(Routes.artist(artistName)) },
+        shareSong = { song ->
+            val videoId = elovaire.music.droidbeauty.app.data.youtube.YouTubeUri.videoId(song.uri)
+            val shareText = if (videoId != null) {
+                "https://music.youtube.com/watch?v=$videoId"
+            } else {
+                listOf(song.title, song.artist).filter(String::isNotBlank).joinToString(" — ")
+            }
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_SUBJECT, song.title)
+                putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+            }
+            context.startActivity(android.content.Intent.createChooser(intent, song.title))
+        },
         youTubeCatalog = youTubeCatalog,
         youTubeDownloadManager = youTubeDownloadManager,
         compassoEngine = compassoEngine,

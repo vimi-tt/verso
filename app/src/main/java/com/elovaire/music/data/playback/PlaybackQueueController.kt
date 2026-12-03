@@ -190,6 +190,36 @@ internal class PlaybackQueueController(
         runtime.updateState()
     }
 
+    fun playNext(song: Song) {
+        playNext(listOf(song))
+    }
+
+    fun playNext(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val state = runtime.state
+        val existingQueue = state.queue
+        if (existingQueue.isEmpty() || runtime.player.mediaItemCount == 0) {
+            enqueueSongs(songs)
+            return
+        }
+        val player = runtime.player
+        val currentIndex = runtime.resolveCurrentQueueIndex(state)
+            .takeIf { it in existingQueue.indices }
+            ?: state.currentIndex.coerceIn(0, existingQueue.lastIndex)
+        val insertIndex = (currentIndex + 1).coerceIn(0, existingQueue.size)
+        val lang = language()
+        val mediaItems = songs.map { it.toPlaybackMediaItem(lang) }
+        allowStrictModeDiskReads {
+            // MediaSession metadata publication may synchronously ask MediaProvider to validate artwork URI grants.
+            player.addMediaItems(insertIndex.coerceAtMost(player.mediaItemCount), mediaItems)
+        }
+        val updatedQueue = existingQueue.toMutableList().apply {
+            addAll(insertIndex, songs)
+        }
+        runtime.publishState(state.copy(queue = updatedQueue))
+        runtime.updateState()
+    }
+
     fun replaceUpcomingQueue(upcomingSongs: List<Song>) {
         val state = runtime.state
         val existingQueue = state.queue
@@ -210,6 +240,29 @@ internal class PlaybackQueueController(
             }
         }
         runtime.publishState(state.copy(queue = keepPrefix + upcomingSongs))
+        runtime.updateState()
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val state = runtime.state
+        val existingQueue = state.queue
+        if (fromIndex !in existingQueue.indices || toIndex !in existingQueue.indices || fromIndex == toIndex) return
+        val player = runtime.player
+        val currentIndex = runtime.resolveCurrentQueueIndex(state)
+            .takeIf { it in existingQueue.indices }
+            ?: state.currentIndex
+        player.moveMediaItem(fromIndex, toIndex)
+        val updatedQueue = existingQueue.toMutableList().apply {
+            val moved = removeAt(fromIndex)
+            add(toIndex, moved)
+        }
+        val newCurrentIndex = when {
+            currentIndex == fromIndex -> toIndex
+            fromIndex < currentIndex && toIndex >= currentIndex -> currentIndex - 1
+            fromIndex > currentIndex && toIndex <= currentIndex -> currentIndex + 1
+            else -> currentIndex
+        }.coerceIn(0, updatedQueue.lastIndex)
+        runtime.publishState(state.copy(queue = updatedQueue, currentIndex = newCurrentIndex))
         runtime.updateState()
     }
 

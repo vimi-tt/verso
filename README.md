@@ -51,9 +51,8 @@
 - **Live Artist Activity**: Displays **"Listening to `<Artist>`"** with song title, album metadata, synced playback timestamps, automatic cover art proxying (`mp:external/...`), and optional YouTube Music link button.
 - **Secure Sign-In**: Built-in Discord WebView sign-in (with automatic token capture) or manual token entry, persisted exclusively in Android Keystore `EncryptedSharedPreferences`.
 
-### Extreme Crossfade & Audio Engine
-- **1–12 Second Range & 4 Transition Curves**: Choose between **Equal Power**, **Smooth S-Curve**, **Linear**, and **DJ (Exponential)** curves with a live real-time curve visualizer and ~120 Hz volume envelope interpolation.
-- **Smart AutoMix & Adaptive Prewarm**: Silence detection and dynamic cue analysis paired with 14-second adaptive prewarm for YouTube/network streams.
+### Crossmix & Crossfade Audio Engine
+- **Mochy Music Crossmix & Dual-Player Crossfade**: Beat-matched, vocal-aware DSP transitions (`CrossmixDirector`, `CrossmixPlanner`, `CrossmixTransitionAudioProcessor`, `CrossmixClockSink`) paired with Mochy's immediate-swap, `heardMs`-tracked dual-player crossfade (`1–12 s`, 4 curves: **Equal Power**, **Smooth S-Curve**, **Linear**, **DJ Exponential**).
 - **Album Gapless Protection**: Automatically preserves seamless gapless transitions between consecutive tracks from the same album.
 - **Audio Controls**: Equalizer, volume normalization, audio upscaler, sleep timer, and configurable Wi-Fi / cellular / download quality.
 
@@ -79,6 +78,7 @@ Verso is built with gratitude on top of open-source foundations:
 - **[Elovaire](https://github.com/droidbeauty/elovaire-music)** by [Droid Beauty](https://play.google.com/store/apps/dev?id=7791472155222642322) — Base player architecture and UI foundation
 - **[Metrolist](https://github.com/mostafaalagamy/Metrolist)** by [mostafaalagamy](https://github.com/mostafaalagamy) — InnerTube catalog, charts, and home feed parsers (`GPL-3.0`)
 - **[Kizzy](https://github.com/dead8309/Kizzy)** by [dead8309](https://github.com/dead8309) — Architectural inspiration for `:core:kizzy` Discord Rich Presence (`GPL-3.0`)
+- **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** by [realidkroo](https://github.com/realidkroo) — Crossmix and dual-player crossfade audio engine (`GPL-3.0`)
 - **Jetpack Compose & Material 3 (`1.5.0`)** — Declarative UI, adaptive theming, and motion (`Apache-2.0`)
 - **AndroidX Media3 (ExoPlayer & Session)** — Dual-player crossfade, media session, and audio playback (`Apache-2.0`)
 - **AndroidX Room, DataStore, WorkManager, Glance & Security Crypto** — Persistence, background work, widgets, and Keystore encryption (`Apache-2.0`)

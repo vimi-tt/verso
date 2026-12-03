@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.common.util.UnstableApi
 import elovaire.music.droidbeauty.app.core.performance.ElovaireTrace
+import elovaire.music.droidbeauty.app.data.playback.crossmix.CrossmixTransitionAudioProcessor
+import java.util.IdentityHashMap
 
 @UnstableApi
 internal class PlaybackPlayerFactory(
@@ -27,6 +29,15 @@ internal class PlaybackPlayerFactory(
     private val preferredOutputDevice: () -> AudioDeviceInfo?,
     private val offloadPolicyProvider: () -> PlaybackOffloadPolicy = { PlaybackOffloadPolicy.Disabled },
 ) {
+    private val crossmixProcessors = IdentityHashMap<androidx.media3.common.Player, CrossmixTransitionAudioProcessor>()
+
+    fun crossmixProcessorFor(player: androidx.media3.common.Player): CrossmixTransitionAudioProcessor? =
+        crossmixProcessors[player]
+
+    fun removeCrossmixProcessor(player: androidx.media3.common.Player) {
+        crossmixProcessors.remove(player)
+    }
+
     fun create(enableSignalProcessing: Boolean): ExoPlayer {
         return ElovaireTrace.section("playback_player_create") {
             try {
@@ -41,11 +52,13 @@ internal class PlaybackPlayerFactory(
     private fun createConfiguredPlayer(enableSignalProcessing: Boolean): ExoPlayer {
         val offloadPreferences = resolveOffloadPreferences(enableSignalProcessing)
         val audioProcessors = if (enableSignalProcessing) audioProcessorsProvider() else emptyArray()
+        val crossmixProcessor = if (enableSignalProcessing) CrossmixTransitionAudioProcessor() else null
         val configuredPlayer = ExoPlayer.Builder(context)
             .setRenderersFactory(
                 ElovaireRenderersFactory(
                     context,
                     audioProcessors,
+                    crossmixProcessor,
                 )
                     .setEnableAudioFloatOutput(false)
                     .setEnableDecoderFallback(true)
@@ -62,6 +75,9 @@ internal class PlaybackPlayerFactory(
             .apply {
                 repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
                 applyAudioOffloadPreferences(offloadPreferences)
+            }
+        if (crossmixProcessor != null) {
+            crossmixProcessors[configuredPlayer] = crossmixProcessor
         }
         applyPreferredOutputDevice(configuredPlayer)
         return configuredPlayer

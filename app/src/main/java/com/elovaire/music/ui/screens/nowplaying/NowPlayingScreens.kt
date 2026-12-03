@@ -48,6 +48,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -2338,6 +2341,7 @@ private fun QueueSheet(
         audiobookChapterIndexAt(audiobookChapters, progressPositionMs).coerceAtLeast(0)
     }
     var playlistTargetSong by remember(currentSong?.id, queue) { mutableStateOf<Song?>(null) }
+    var savingQueueAsPlaylist by remember { mutableStateOf(false) }
     val footerExpanded = statusText != null
     val footerHeight by animateDpAsState(
         targetValue = if (footerExpanded) 76.dp else 46.dp,
@@ -2368,6 +2372,16 @@ private fun QueueSheet(
                 language = language,
                 tint = tint,
                 secondaryTint = secondaryTint,
+                onSaveAsPlaylist = if (!audiobookMode && queue.isNotEmpty()) {
+                    { savingQueueAsPlaylist = true }
+                } else {
+                    null
+                },
+                onClearUpcoming = if (!audiobookMode && currentIndex in queue.indices && currentIndex < queue.lastIndex) {
+                    { playbackManager.replaceUpcomingQueue(emptyList()) }
+                } else {
+                    null
+                },
                 onDismiss = onDismiss,
                 modifier = Modifier.hazeSource(backdropHazeState, zIndex = 1f),
             )
@@ -2411,6 +2425,7 @@ private fun QueueSheet(
                         isPlaying = isPlaying,
                         onSongSelected = onSongSelected,
                         onQueueItemRemoved = onQueueItemRemoved,
+                        onMoveQueueItem = playbackManager::moveQueueItem,
                         onAddToPlaylist = { playlistTargetSong = it },
                     )
                 }
@@ -2438,18 +2453,33 @@ private fun QueueSheet(
     val targetSong = playlistTargetSong
     val queueSongMenuActions = LocalSongMenuActions.current
     AddToPlaylistPickerDialog(
-        visible = targetSong != null,
+        visible = targetSong != null || savingQueueAsPlaylist,
         playlists = playlists,
         playlistSongsById = playlistSongsById,
-        onDismiss = { playlistTargetSong = null },
+        onDismiss = {
+            playlistTargetSong = null
+            savingQueueAsPlaylist = false
+        },
         onPlaylistSelected = { playlistId ->
-            targetSong?.let { onAddSongToPlaylist(playlistId, it).await() }
-                ?: PlaylistMutationResult.InvalidInput
+            if (savingQueueAsPlaylist) {
+                var lastResult: PlaylistMutationResult = PlaylistMutationResult.InvalidInput
+                for (song in queue) {
+                    lastResult = onAddSongToPlaylist(playlistId, song).await()
+                }
+                lastResult
+            } else {
+                targetSong?.let { onAddSongToPlaylist(playlistId, it).await() }
+                    ?: PlaylistMutationResult.InvalidInput
+            }
         },
         onCreatePlaylist = onCreatePlaylist,
-        youTubePlaylists = queueSongMenuActions.youTubePlaylists,
-        onYouTubePlaylistSelected = queueSongMenuActions.onAddToYouTubePlaylist?.let { fn ->
-            { ytId -> targetSong?.let { fn(ytId, it) } ?: false }
+        youTubePlaylists = if (savingQueueAsPlaylist) emptyList() else queueSongMenuActions.youTubePlaylists,
+        onYouTubePlaylistSelected = if (savingQueueAsPlaylist) {
+            null
+        } else {
+            queueSongMenuActions.onAddToYouTubePlaylist?.let { fn ->
+                { ytId -> targetSong?.let { fn(ytId, it) } ?: false }
+            }
         },
     )
 }
@@ -2461,6 +2491,8 @@ private fun QueueSheetHeader(
     language: AppLanguage,
     tint: Color,
     secondaryTint: Color,
+    onSaveAsPlaylist: (() -> Unit)? = null,
+    onClearUpcoming: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2506,6 +2538,48 @@ private fun QueueSheetHeader(
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                     color = secondaryTint.copy(alpha = 0.7f),
                 )
+                if (onSaveAsPlaylist != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(tint.copy(alpha = 0.1f))
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = elovaire.music.droidbeauty.app.ui.i18n.saveQueueAsPlaylistLabel(language)
+                            }
+                            .elovaireClickable(onClick = onSaveAsPlaylist),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lucide_list_plus),
+                            contentDescription = null,
+                            tint = tint.copy(alpha = 0.88f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (onClearUpcoming != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(tint.copy(alpha = 0.1f))
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = elovaire.music.droidbeauty.app.ui.i18n.clearUpcomingLabel(language)
+                            }
+                            .elovaireClickable(onClick = onClearUpcoming),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lucide_list_x),
+                            contentDescription = null,
+                            tint = tint.copy(alpha = 0.88f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 val closeQueueInteractionSource = rememberElovaireInteractionSource()
                 Box(
                     modifier = Modifier
@@ -2782,6 +2856,7 @@ private fun QueueSongList(
     isPlaying: Boolean,
     onSongSelected: (Int) -> Unit,
     onQueueItemRemoved: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     onAddToPlaylist: (Song) -> Unit,
 ) {
     val motionSpecs = rememberMotionSpecs()
@@ -2851,6 +2926,16 @@ private fun QueueSongList(
                         onClick = { onSongSelected(index) },
                         isPlaying = isPlaying,
                         onAddToPlaylist = { onAddToPlaylist(song) },
+                        onMoveUp = if (index > 0) {
+                            { onMoveQueueItem(index, index - 1) }
+                        } else {
+                            null
+                        },
+                        onMoveDown = if (index < queue.lastIndex) {
+                            { onMoveQueueItem(index, index + 1) }
+                        } else {
+                            null
+                        },
                         onRemoveFromQueue = { onQueueItemRemoved(index) },
                     )
                 }
@@ -3359,6 +3444,8 @@ private fun QueueSongRow(
     showDivider: Boolean,
     onClick: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     onRemoveFromQueue: () -> Unit,
 ) {
     val motionSpecs = rememberMotionSpecs()
@@ -3439,6 +3526,8 @@ private fun QueueSongRow(
                 QueueSongOverflowMenuButton(
                     tint = tint,
                     onAddToPlaylist = onAddToPlaylist,
+                    onMoveUp = onMoveUp,
+                    onMoveDown = onMoveDown,
                     onRemoveFromQueue = onRemoveFromQueue,
                 )
             }
@@ -3457,6 +3546,8 @@ private fun QueueSongRow(
 private fun QueueSongOverflowMenuButton(
     tint: Color,
     onAddToPlaylist: () -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     onRemoveFromQueue: () -> Unit,
 ) {
     val language = LocalAppLanguage.current
@@ -3517,6 +3608,30 @@ private fun QueueSongOverflowMenuButton(
                             onAddToPlaylist()
                         },
                     )
+                    if (onMoveUp != null) {
+                        DividerLine()
+                        SongContextMenuItem(
+                            iconResId = R.drawable.ic_lucide_arrow_down_up,
+                            text = elovaire.music.droidbeauty.app.ui.i18n.moveUpLabel(language),
+                            tint = tint,
+                            onClick = {
+                                expanded = false
+                                onMoveUp()
+                            },
+                        )
+                    }
+                    if (onMoveDown != null) {
+                        DividerLine()
+                        SongContextMenuItem(
+                            iconResId = R.drawable.ic_lucide_arrow_down_up,
+                            text = elovaire.music.droidbeauty.app.ui.i18n.moveDownLabel(language),
+                            tint = tint,
+                            onClick = {
+                                expanded = false
+                                onMoveDown()
+                            },
+                        )
+                    }
                     DividerLine()
                     SongContextMenuItem(
                         iconResId = R.drawable.ic_lucide_list_x,
@@ -4023,6 +4138,7 @@ internal fun AlbumOverflowMenuButton(
     playlists: List<Playlist>,
     playlistSongsById: Map<Long, Song>,
     tint: Color,
+    onPlayNext: (() -> Unit)? = null,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: (Long) -> PlaylistMutationRequest,
     onCreatePlaylist: PlaylistCreateAction?,
@@ -4073,6 +4189,18 @@ internal fun AlbumOverflowMenuButton(
                 FrostedContextMenuSurface(
                     modifier = Modifier.width(208.dp),
                 ) {
+                    if (onPlayNext != null) {
+                        SongContextMenuItem(
+                            iconResId = R.drawable.ic_lucide_play,
+                            text = elovaire.music.droidbeauty.app.ui.i18n.playNextLabel(language),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                expanded = false
+                                onPlayNext()
+                            },
+                        )
+                        DividerLine()
+                    }
                     SongContextMenuItem(
                         iconResId = R.drawable.ic_lucide_plus,
                         text = uiPhrase(language, UiPhrase.AddToQueue),
@@ -4186,6 +4314,16 @@ internal fun SongOverflowMenuButton(
                     )
                     DividerLine()
                     SongContextMenuItem(
+                        iconResId = R.drawable.ic_lucide_play,
+                        text = elovaire.music.droidbeauty.app.ui.i18n.playNextLabel(language),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = {
+                            expanded = false
+                            actions.onPlayNext(song)
+                        },
+                    )
+                    DividerLine()
+                    SongContextMenuItem(
                         iconResId = R.drawable.ic_lucide_plus,
                         text = uiPhrase(language, UiPhrase.AddToQueue),
                         tint = MaterialTheme.colorScheme.onSurface,
@@ -4236,6 +4374,28 @@ internal fun SongOverflowMenuButton(
                             onClick = {
                                 expanded = false
                                 actions.onGoToAlbum(song)
+                            },
+                        )
+                    }
+                    if (actions.onGoToArtist != null && song.artist.isNotBlank()) {
+                        SongContextMenuItem(
+                            iconResId = R.drawable.ic_lucide_user_round,
+                            text = elovaire.music.droidbeauty.app.ui.i18n.goToArtistLabel(language),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                expanded = false
+                                actions.onGoToArtist.invoke(song)
+                            },
+                        )
+                    }
+                    if (actions.onShareSong != null) {
+                        SongContextMenuItem(
+                            iconResId = R.drawable.ic_lucide_share_2,
+                            text = elovaire.music.droidbeauty.app.ui.i18n.shareSongLabel(language),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                expanded = false
+                                actions.onShareSong.invoke(song)
                             },
                         )
                     }
