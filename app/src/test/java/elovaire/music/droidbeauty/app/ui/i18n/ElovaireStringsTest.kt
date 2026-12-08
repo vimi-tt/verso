@@ -8,7 +8,6 @@ import elovaire.music.droidbeauty.app.data.playback.PlaybackRepeatMode
 import elovaire.music.droidbeauty.app.ui.screens.AlbumSortMode
 import elovaire.music.droidbeauty.app.ui.screens.SongSortMode
 import elovaire.music.droidbeauty.app.ui.screens.SearchSongSortMode
-import elovaire.music.droidbeauty.app.ui.screens.formatCrossfadeSeconds
 import elovaire.music.droidbeauty.app.ui.screens.formatAudiobookSpeed
 import elovaire.music.droidbeauty.app.ui.screens.homeLayoutEditorCopy
 import elovaire.music.droidbeauty.app.ui.screens.homeLayoutTitle
@@ -34,19 +33,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ElovaireStringsTest {
-    @Test
-    fun crossfadeDurationFollowsSelectedLanguageNumberFormat() {
-        assertEquals("2.5", formatCrossfadeSeconds(2.5f, AppLanguage.English))
-        assertEquals("2,5", formatCrossfadeSeconds(2.5f, AppLanguage.Polish))
-        assertEquals("3", formatCrossfadeSeconds(3f, AppLanguage.Polish))
-        assertEquals("2,125", formatCrossfadeSeconds(2.125f, AppLanguage.Polish))
-        AppLanguage.entries.forEach { language ->
-            val formatted = formatCrossfadeSeconds(2.5f, language)
-            val parsed = requireNotNull(java.text.NumberFormat.getNumberInstance(language.appLocale()).parse(formatted))
-            assertEquals("Incorrect duration for $language", 2.5, parsed.toDouble(), 0.001)
-        }
-    }
-
     @Test
     fun audiobookSpeedFollowsSelectedLanguageNumberFormat() {
         assertEquals("1.0", formatAudiobookSpeed(1f, AppLanguage.English))

@@ -160,8 +160,7 @@ internal fun SettingsScreen(
     libraryContentRevision: String,
     volumeNormalizationEnabled: Boolean,
     onlineLyricsEnabled: Boolean,
-    crossfadeDurationMs: Long,
-    crossfadeSilenceThresholdDb: Float,
+    crossfadeEnabled: Boolean,
     upscalerSettings: UpscalerSettings,
     bottomPadding: Dp,
     onBack: () -> Unit,
@@ -170,8 +169,8 @@ internal fun SettingsScreen(
     onAppLanguageSelected: (AppLanguage) -> Unit,
     onVolumeNormalizationChanged: (Boolean) -> Unit,
     onOnlineLyricsChanged: (Boolean) -> Unit,
+    onCrossfadeEnabledChanged: (Boolean) -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenCrossfade: () -> Unit,
     onOpenUpscaler: () -> Unit,
     onOpenAudiobookSettings: () -> Unit,
     onOpenLibraryFolders: () -> Unit,
@@ -343,11 +342,11 @@ internal fun SettingsScreen(
                     presetName = eqSettings.matchingEqPresetName()?.let { localizedEqualizerPreset(it, appLanguage) }
                         ?: equalizerCustomLabel(appLanguage).takeIf { EqValuePolicy.hasSignalAlteringEffects(eqSettings) },
                 )
-                val crossfadeLabel = crossfadeSummary(
-                    durationMs = crossfadeDurationMs,
-                    silenceThresholdDb = crossfadeSilenceThresholdDb,
-                    language = appLanguage,
-                )
+                val crossfadeLabel = if (crossfadeEnabled) {
+                    upscalerStatusCopy.enabled
+                } else {
+                    upscalerStatusCopy.disabled
+                }
                 val wifiQualityLabel = when (youTubeQualityState.wifiStreamingQuality) {
                     com.verso.innertube.stream.AudioPreference.HIGHEST -> qualityCopy.qualityHighest
                     com.verso.innertube.stream.AudioPreference.BALANCED -> qualityCopy.qualityBalanced
@@ -405,7 +404,7 @@ internal fun SettingsScreen(
                         ) { category ->
                             val (iconResId, subtitle) = when (category) {
                                 SettingsCategory.APPEARANCE -> R.drawable.ic_lucide_palette to "$themeLabel • ${copy.currentlyUsed}"
-                                SettingsCategory.SOUND -> R.drawable.ic_lucide_volume_2 to "EQ: $eqLabel • $crossfadeLabel"
+                                SettingsCategory.SOUND -> R.drawable.ic_lucide_volume_2 to "EQ: $eqLabel • ${copy.crossfadeTitle}: $crossfadeLabel"
                                 SettingsCategory.QUALITY_STORAGE -> R.drawable.ic_lucide_network to "$wifiQualityLabel • $downloadsSizeLabel"
                                 SettingsCategory.ACCOUNTS -> R.drawable.ic_lucide_user_round to accountsSubtitle
                                 SettingsCategory.BACKUP -> R.drawable.ic_lucide_download to backupSubtitle
@@ -1719,19 +1718,21 @@ internal fun SettingsScreen(
                                 .padding(horizontal = 2.dp)
                                 .align(Alignment.CenterHorizontally),
                         )
+                        SettingToggleRow(
+                            title = copy.crossfadeTitle,
+                            subtitle = when (appLanguage) {
+                                AppLanguage.Portuguese -> "Diminui o som da música atual enquanto a próxima começa"
+                                AppLanguage.Spanish -> "Baja el volumen de la canción actual mientras empieza la siguiente"
+                                AppLanguage.French -> "Baisse le volume du titre en cours pendant que le suivant démarre"
+                                else -> "Fades out the current track as the next one fades in"
+                            },
+                            enabled = crossfadeEnabled,
+                            onEnabledChanged = onCrossfadeEnabledChanged,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SettingNavigationRow(
-                                title = copy.crossfadeTitle,
-                                subtitle = crossfadeSummary(
-                                    durationMs = crossfadeDurationMs,
-                                    silenceThresholdDb = crossfadeSilenceThresholdDb,
-                                    language = appLanguage,
-                                ),
-                                onClick = onOpenCrossfade,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 2.dp),
-                            )
                             SettingNavigationRow(
                                 title = upscalerCopy.title,
                                 subtitle = if (upscalerSettings.enabled) {
@@ -2511,58 +2512,6 @@ internal fun SettingActionRow(
                 maxLines = 1,
             )
         }
-    }
-}
-
-private fun crossfadeSummary(
-    durationMs: Long,
-    silenceThresholdDb: Float,
-    language: AppLanguage,
-): String {
-    val durationSeconds = durationMs.coerceIn(2_000L, 5_000L) / 1_000f
-    val formattedDuration = formatCrossfadeSeconds(durationSeconds, language)
-    val silence = silenceThresholdDb.toInt()
-    return when (language) {
-        AppLanguage.Albanian -> AlbanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bosnian -> BosnianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bulgarian -> BulgarianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Catalan -> CatalanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Finnish -> FinnishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Romanian -> RomanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Slovenian -> SlovenianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Indonesian -> IndonesianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Punjabi -> PunjabiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bengali -> BengaliTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.ChineseSimplified -> ChineseSimplifiedTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Croatian -> CroatianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Czech -> CzechTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Danish -> DanishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Dutch -> DutchTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Estonian -> EstonianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.French -> FrenchTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.German -> GermanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Greek -> GreekTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Hindi -> HindiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Hungarian -> HungarianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Italian -> ItalianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Japanese -> JapaneseTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Korean -> KoreanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Latvian -> LatvianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Lithuanian -> LithuanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Macedonian -> MacedonianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Malay -> MalayTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Norwegian -> NorwegianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Polish -> PolishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Portuguese -> PortugueseTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Russian -> RussianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Serbian -> SerbianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Slovak -> SlovakTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Spanish -> SpanishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Swedish -> SwedishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Thai -> ThaiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Ukrainian -> UkrainianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Urdu -> UrduTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.English -> EnglishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
     }
 }
 

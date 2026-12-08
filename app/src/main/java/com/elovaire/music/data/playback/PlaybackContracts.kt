@@ -101,6 +101,14 @@ interface NowPlayingPlayback : PlaybackReader, PlaybackController, PlaybackQueue
         positionMs: Long,
         sourceLabel: String,
     ) {}
+    fun restoreQueueSnapshot(
+        songs: List<Song>,
+        currentIndex: Int,
+        positionMs: Long,
+        sourceLabel: String?,
+        sourcePlaylistId: Long?,
+        wasPlaying: Boolean,
+    ) {}
 }
 
 /** Playback capabilities used by startup and recovery integration. */
@@ -131,6 +139,15 @@ internal interface PlaybackIntegrationPort : PlaybackReader {
     fun capturePersistenceSnapshot(): PlaybackPersistenceSnapshot
 
     fun checkpointAudiobookProgress(force: Boolean = false)
+
+    fun restoreQueueSnapshot(
+        songs: List<Song>,
+        currentIndex: Int,
+        positionMs: Long,
+        sourceLabel: String?,
+        sourcePlaylistId: Long?,
+        wasPlaying: Boolean,
+    )
 
     fun restoreSession(
         songs: List<Song>,

@@ -527,8 +527,7 @@ internal fun SettingsRouteHost(
     val volumeNormalizationEnabled by settings.volumeNormalizationEnabled.collectAsStateWithLifecycle()
     val onlineLyricsEnabled by settings.onlineLyricsEnabled.collectAsStateWithLifecycle()
     val upscalerSettings by settings.upscalerSettings.collectAsStateWithLifecycle()
-    val crossfadeDurationMs by settings.crossfadeDurationMs.collectAsStateWithLifecycle()
-    val crossfadeSilenceThresholdDb by settings.crossfadeSilenceThresholdDb.collectAsStateWithLifecycle()
+    val crossfadeEnabled by settings.crossfadeEnabled.collectAsStateWithLifecycle()
     SettingsScreen(
         themeMode = themeMode,
         textSizePreset = textSizePreset,
@@ -541,8 +540,7 @@ internal fun SettingsRouteHost(
         libraryContentRevision = routeState.appState.library.contentRevision,
         volumeNormalizationEnabled = volumeNormalizationEnabled,
         onlineLyricsEnabled = onlineLyricsEnabled,
-        crossfadeDurationMs = crossfadeDurationMs,
-        crossfadeSilenceThresholdDb = crossfadeSilenceThresholdDb,
+        crossfadeEnabled = crossfadeEnabled,
         bottomPadding = padding.detailBottom,
         onBack = routeActions::navigateUp,
         onThemeModeSelected = routeActions.settings::setThemeMode,
@@ -550,8 +548,8 @@ internal fun SettingsRouteHost(
         onAppLanguageSelected = routeActions.settings::setAppLanguage,
         onVolumeNormalizationChanged = routeActions.settings::setVolumeNormalizationEnabled,
         onOnlineLyricsChanged = routeActions.settings::setOnlineLyricsEnabled,
+        onCrossfadeEnabledChanged = routeActions.settings::setCrossfadeEnabled,
         onOpenEqualizer = routeActions::openEqualizer,
-        onOpenCrossfade = routeActions::openCrossfade,
         onOpenUpscaler = routeActions::openUpscaler,
         upscalerSettings = upscalerSettings,
         onOpenAudiobookSettings = routeActions::openAudiobookSettings,
@@ -627,15 +625,12 @@ internal fun CrossfadeRouteHost(
     padding: RootRoutePadding,
 ) {
     val settings = routeActions.settings.appearanceSettings
-    val durationMs by settings.crossfadeDurationMs.collectAsStateWithLifecycle()
-    val silenceThresholdDb by settings.crossfadeSilenceThresholdDb.collectAsStateWithLifecycle()
+    val crossfadeEnabled by settings.crossfadeEnabled.collectAsStateWithLifecycle()
     CrossfadeScreen(
-        durationMs = durationMs,
-        silenceThresholdDb = silenceThresholdDb,
+        enabled = crossfadeEnabled,
         bottomPadding = padding.detailBottom,
         onBack = routeActions::navigateUp,
-        onDurationChanged = routeActions.settings::setCrossfadeDurationMs,
-        onSilenceThresholdChanged = routeActions.settings::setCrossfadeSilenceThresholdDb,
+        onEnabledChanged = routeActions.settings::setCrossfadeEnabled,
     )
 }
 

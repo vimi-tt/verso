@@ -311,6 +311,10 @@ internal class SettingsRouteActions(
         settingsDependencies.playbackSettings.setUpscalerSettings(value)
     }
 
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        settingsDependencies.playbackSettings.setCrossfadeEnabled(enabled)
+    }
+
     fun setCrossfadeDurationMs(value: Long) {
         settingsDependencies.playbackSettings.setCrossfadeDurationMs(value)
     }

@@ -112,6 +112,32 @@ internal class RootPlaybackActions internal constructor(
         )
     }
 
+    fun currentPositionMs(): Long = playbackManager.progressState.value.positionMs
+
+    fun pauseIfPlaying() {
+        if (playbackManager.transportState.value.isPlaying) {
+            playbackManager.togglePlayback()
+        }
+    }
+
+    fun restoreQueueSnapshot(
+        songs: List<Song>,
+        currentIndex: Int,
+        positionMs: Long,
+        sourceLabel: String?,
+        sourcePlaylistId: Long?,
+        wasPlaying: Boolean,
+    ) {
+        playbackManager.restoreQueueSnapshot(
+            songs = songs,
+            currentIndex = currentIndex,
+            positionMs = positionMs,
+            sourceLabel = sourceLabel,
+            sourcePlaylistId = sourcePlaylistId,
+            wasPlaying = wasPlaying,
+        )
+    }
+
     fun playAllSongs(
         song: Song,
         queue: List<Song>,

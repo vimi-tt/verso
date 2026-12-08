@@ -83,6 +83,8 @@ private val CompactNowPlayingHiddenRoutes = setOf(
     NOW_PLAYING_BAR_STYLE_ROUTE,
     HOME_LAYOUT_ROUTE,
     PRIVACY_POLICY_ROUTE,
+    RECAP_ROUTE,
+    RootRouteRegistry.RECAP,
     "$ALBUM_TAG_EDITOR_ROUTE/{albumId}",
     "$AUDIOBOOK_TAG_EDITOR_ROUTE/{bookKey}",
 )
