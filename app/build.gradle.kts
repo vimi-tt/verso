@@ -297,6 +297,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.haze)
     implementation(libs.haze.blur)
+    implementation(libs.lottie.compose)
     implementation(libs.jaudiotagger)
     implementation(libs.smbj)
     implementation(libs.okhttp)

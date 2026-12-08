@@ -138,51 +138,87 @@ internal fun RootRouteGraph(
             val events by listeningStatsStore.events.collectAsStateWithLifecycle()
             val accountState by youTubeCatalog.accountState.collectAsStateWithLifecycle()
             val downloadsState by youTubeDownloadManager.state.collectAsStateWithLifecycle()
-            var selectedPeriod by androidx.compose.runtime.saveable.rememberSaveable {
-                androidx.compose.runtime.mutableStateOf(elovaire.music.droidbeauty.app.data.youtube.StatsPeriod.AllTime)
+            val nowMs = elovaire.music.droidbeauty.app.core.AndroidAppClock.wallTimeMs()
+            val availableYears = remember(events, nowMs) {
+                elovaire.music.droidbeauty.app.data.youtube.availableRecapYears(events, nowMs)
+            }
+            var selectedYear by androidx.compose.runtime.saveable.rememberSaveable {
+                androidx.compose.runtime.mutableIntStateOf(availableYears.first())
+            }
+            androidx.compose.runtime.LaunchedEffect(availableYears) {
+                if (selectedYear !in availableYears) {
+                    selectedYear = availableYears.first()
+                }
+            }
+            val availableMonths = remember(events, selectedYear) {
+                elovaire.music.droidbeauty.app.data.youtube.availableRecapMonths(events, selectedYear)
+            }
+            var selectedMonth by androidx.compose.runtime.saveable.rememberSaveable {
+                androidx.compose.runtime.mutableStateOf<Int?>(availableMonths.firstOrNull())
+            }
+            androidx.compose.runtime.LaunchedEffect(availableMonths) {
+                val cur = selectedMonth
+                if (cur != null && cur !in availableMonths) {
+                    selectedMonth = availableMonths.firstOrNull()
+                }
+            }
+            val prevMonthBanner = remember(events, nowMs) {
+                elovaire.music.droidbeauty.app.data.youtube.previousMonthRecapReady(events, nowMs)
             }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 listeningStatsStore.backfillMissingGenres(lastFmClient::resolveGenre)
             }
             val stats = remember(
                 events,
-                selectedPeriod,
+                selectedYear,
+                selectedMonth,
                 routeState.appState.library.songs,
-                routeState.appState.songPlayCounts,
                 accountState.likedSongs,
                 downloadsState.downloadedSongs,
             ) {
-                elovaire.music.droidbeauty.app.data.youtube.buildListeningStatsSnapshot(
+                elovaire.music.droidbeauty.app.data.youtube.buildListeningStatsSnapshotFor(
                     events = events,
-                    period = selectedPeriod,
+                    year = selectedYear,
+                    month = selectedMonth,
                     librarySongs = routeState.appState.library.songs,
-                    songPlayCounts = routeState.appState.songPlayCounts,
                     extraSongs = accountState.likedSongs + downloadsState.downloadedSongs,
-                    nowMs = elovaire.music.droidbeauty.app.core.AndroidAppClock.wallTimeMs(),
                 )
             }
             StatsScreen(
                 stats = stats,
-                selectedPeriod = selectedPeriod,
-                onPeriodSelected = { selectedPeriod = it },
+                availableYears = availableYears,
+                selectedYear = selectedYear,
+                availableMonths = availableMonths,
+                selectedMonth = selectedMonth,
+                prevMonthBanner = prevMonthBanner,
+                onYearSelected = { year ->
+                    selectedYear = year
+                    val months = elovaire.music.droidbeauty.app.data.youtube.availableRecapMonths(events, year)
+                    selectedMonth = months.firstOrNull()
+                },
+                onMonthSelected = { month -> selectedMonth = month },
                 bottomPadding = padding.bottomContent,
                 onBack = { navState.navController.popBackStack() },
-                onOpenRecap = { period -> navState.navigateTo(Routes.recap(period.name)) },
+                onOpenRecap = { year, month -> navState.navigateTo(Routes.recap(year, month)) },
             )
         }
         composable(
             route = RootRouteRegistry.RECAP,
             arguments = listOf(
-                navArgument("period") {
-                    type = NavType.StringType
-                    defaultValue = "AllTime"
+                navArgument("year") {
+                    type = NavType.IntType
+                    defaultValue = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                },
+                navArgument("month") {
+                    type = NavType.IntType
+                    defaultValue = -1
                 },
             ),
         ) { backStackEntry ->
-            val periodName = android.net.Uri.decode(backStackEntry.arguments?.getString("period").orEmpty())
-            val period = runCatching {
-                elovaire.music.droidbeauty.app.data.youtube.StatsPeriod.valueOf(periodName)
-            }.getOrDefault(elovaire.music.droidbeauty.app.data.youtube.StatsPeriod.AllTime)
+            val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val year = backStackEntry.arguments?.getInt("year") ?: currentYear
+            val rawMonth = backStackEntry.arguments?.getInt("month") ?: -1
+            val month = rawMonth.takeIf { it in 0..11 }
             val events by listeningStatsStore.events.collectAsStateWithLifecycle()
             val accountState by youTubeCatalog.accountState.collectAsStateWithLifecycle()
             val downloadsState by youTubeDownloadManager.state.collectAsStateWithLifecycle()
@@ -192,30 +228,60 @@ internal fun RootRouteGraph(
             }
             val stats = remember(
                 events,
-                period,
+                year,
+                month,
                 routeState.appState.library.songs,
-                routeState.appState.songPlayCounts,
                 accountState.likedSongs,
                 downloadsState.downloadedSongs,
             ) {
-                elovaire.music.droidbeauty.app.data.youtube.buildListeningStatsSnapshot(
+                elovaire.music.droidbeauty.app.data.youtube.buildListeningStatsSnapshotFor(
                     events = events,
-                    period = period,
+                    year = year,
+                    month = month,
                     librarySongs = routeState.appState.library.songs,
-                    songPlayCounts = routeState.appState.songPlayCounts,
                     extraSongs = accountState.likedSongs + downloadsState.downloadedSongs,
-                    nowMs = elovaire.music.droidbeauty.app.core.AndroidAppClock.wallTimeMs(),
                 )
+            }
+            val initialPlayback = androidx.compose.runtime.remember {
+                val pb = routeState.appState.playback
+                Triple(pb.queue, pb.currentIndex, pb.sourceLabel to pb.sourcePlaylistId)
+            }
+            val initialPosMs = androidx.compose.runtime.remember { routeActions.playback.currentPositionMs() }
+            val initialWasPlaying = androidx.compose.runtime.remember { routeState.isPlaybackActuallyPlaying }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (routeState.isPlaybackActuallyPlaying && routeState.appState.playback.sourceLabel != "Verso Encore") {
+                    routeActions.playback.pauseIfPlaying()
+                }
             }
             RecapScreen(
                 stats = stats,
+                events = events,
+                initialWasPlaying = initialWasPlaying,
                 onClose = { navState.navController.popBackStack() },
                 onStartBackgroundSong = { song ->
                     if (routeState.appState.playback.currentSong?.id != song.id || !routeState.isPlaybackActuallyPlaying) {
                         routeActions.playback.playSongQueue(
                             song = song,
                             queue = listOf(song),
-                            sourceLabel = "Verso Recap",
+                            sourceLabel = "Verso Encore",
+                        )
+                    }
+                },
+                onPauseAudio = {
+                    if (routeState.isPlaybackActuallyPlaying && routeState.appState.playback.sourceLabel == "Verso Encore") {
+                        routeActions.playback.pauseIfPlaying()
+                    }
+                },
+                onRestorePreviousQueue = {
+                    val (prevQueue, prevIndex, prevSource) = initialPlayback
+                    if (prevQueue.isNotEmpty() && prevIndex in prevQueue.indices) {
+                        routeActions.playback.restoreQueueSnapshot(
+                            songs = prevQueue,
+                            currentIndex = prevIndex,
+                            positionMs = initialPosMs,
+                            sourceLabel = prevSource.first,
+                            sourcePlaylistId = prevSource.second,
+                            wasPlaying = initialWasPlaying,
                         )
                     }
                 },
@@ -226,6 +292,20 @@ internal fun RootRouteGraph(
                         if (muted) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE,
                         0,
                     )
+                },
+                onPlayTopTracks = { topSongs ->
+                    val first = topSongs.firstOrNull() ?: return@RecapScreen
+                    routeActions.playback.playSongQueue(
+                        song = first,
+                        queue = topSongs,
+                        sourceLabel = "Verso Encore",
+                    )
+                },
+                onCreateTopPlaylist = { name, songs ->
+                    val ids = songs.take(100).map { it.id }
+                    if (ids.isNotEmpty()) {
+                        routeActions.playlists.createPlaylistAndAddSongs(name, ids)
+                    }
                 },
             )
         }

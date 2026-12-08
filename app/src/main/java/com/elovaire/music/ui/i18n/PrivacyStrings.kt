@@ -79,7 +79,7 @@ private fun privacyPolicySections(language: AppLanguage): List<PrivacySafetySect
             ),
             privacyPolicySection(
                 "Dados mantidos no seu aparelho",
-                "O Verso armazena localmente suas músicas baixadas, filas de reprodução, favoritos, playlists, histórico recente, estatísticas de escuta, Verso Recap e preferências de áudio, idioma e aparência em armazenamento privado do aplicativo",
+                "O Verso armazena localmente suas músicas baixadas, filas de reprodução, favoritos, playlists, histórico recente, estatísticas de escuta, Verso Encore e preferências de áudio, idioma e aparência em armazenamento privado do aplicativo",
             ),
             privacyPolicySection(
                 "YouTube Music e conta Google opcional",
@@ -109,7 +109,7 @@ private fun privacyPolicySections(language: AppLanguage): List<PrivacySafetySect
             ),
             privacyPolicySection(
                 "Datos almacenados en tu dispositivo",
-                "Verso guarda localmente tus canciones descargadas, colas de reproducción, favoritos, playlists, historial reciente, estadísticas de escucha, Verso Recap y ajustes de audio, idioma y apariencia en el almacenamiento privado de la app",
+                "Verso guarda localmente tus canciones descargadas, colas de reproducción, favoritos, playlists, historial reciente, estadísticas de escucha, Verso Encore y ajustes de audio, idioma y apariencia en el almacenamiento privado de la app",
             ),
             privacyPolicySection(
                 "YouTube Music y cuenta de Google opcional",
@@ -139,7 +139,7 @@ private fun privacyPolicySections(language: AppLanguage): List<PrivacySafetySect
             ),
             privacyPolicySection(
                 "Information kept on your device",
-                "Verso stores your offline downloads, playback queue, favorites, playlists, recent history, listening statistics, Verso Recap data, and audio, language, and appearance preferences locally in app-private storage",
+                "Verso stores your offline downloads, playback queue, favorites, playlists, recent history, listening statistics, Verso Encore data, and audio, language, and appearance preferences locally in app-private storage",
             ),
             privacyPolicySection(
                 "YouTube Music and optional Google sign-in",

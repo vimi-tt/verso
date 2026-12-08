@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -43,7 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import elovaire.music.droidbeauty.app.R
 import elovaire.music.droidbeauty.app.data.youtube.ListeningStatsSnapshot
-import elovaire.music.droidbeauty.app.data.youtube.StatsPeriod
+import elovaire.music.droidbeauty.app.data.youtube.PreviousMonthRecapReady
 import elovaire.music.droidbeauty.app.domain.model.AppLanguage
 import elovaire.music.droidbeauty.app.domain.model.Song
 import elovaire.music.droidbeauty.app.ui.components.ArtworkImage
@@ -81,9 +83,9 @@ internal data class StatsUiCopy(
 internal fun statsUiCopy(language: AppLanguage): StatsUiCopy = when (language) {
     AppLanguage.Portuguese -> StatsUiCopy(
         title = "Estatísticas",
-        recapTitle = "Verso Recap",
+        recapTitle = "Verso Encore",
         recapSubtitle = "Explore suas músicas, artistas e tempo ouvidos",
-        openRecap = "Abrir Recap",
+        openRecap = "Abrir Encore",
         playsUnit = "reprod.",
         totalPlaysLabel = "Reproduções",
         listeningTimeLabel = "Tempo total",
@@ -95,9 +97,9 @@ internal fun statsUiCopy(language: AppLanguage): StatsUiCopy = when (language) {
     )
     AppLanguage.Spanish -> StatsUiCopy(
         title = "Estadísticas",
-        recapTitle = "Verso Recap",
+        recapTitle = "Verso Encore",
         recapSubtitle = "Explora tus canciones, artistas y tiempo escuchado",
-        openRecap = "Abrir Recap",
+        openRecap = "Abrir Encore",
         playsUnit = "reprod.",
         totalPlaysLabel = "Reproducciones",
         listeningTimeLabel = "Tiempo total",
@@ -109,9 +111,9 @@ internal fun statsUiCopy(language: AppLanguage): StatsUiCopy = when (language) {
     )
     else -> StatsUiCopy(
         title = "Stats",
-        recapTitle = "Verso Recap",
+        recapTitle = "Verso Encore",
         recapSubtitle = "Explore your top tracks, artists, and listening time",
-        openRecap = "Open Recap",
+        openRecap = "Open Encore",
         playsUnit = "plays",
         totalPlaysLabel = "Plays",
         listeningTimeLabel = "Total time",
@@ -126,11 +128,16 @@ internal fun statsUiCopy(language: AppLanguage): StatsUiCopy = when (language) {
 @Composable
 internal fun StatsScreen(
     stats: ListeningStatsSnapshot,
-    selectedPeriod: StatsPeriod,
-    onPeriodSelected: (StatsPeriod) -> Unit,
+    availableYears: List<Int>,
+    selectedYear: Int,
+    availableMonths: List<Int>,
+    selectedMonth: Int?,
+    prevMonthBanner: PreviousMonthRecapReady?,
+    onYearSelected: (Int) -> Unit,
+    onMonthSelected: (Int?) -> Unit,
     bottomPadding: Dp,
     onBack: () -> Unit,
-    onOpenRecap: (StatsPeriod) -> Unit,
+    onOpenRecap: (year: Int, month: Int?) -> Unit,
 ) {
     val language = LocalAppLanguage.current
     val copy = remember(language) { statsUiCopy(language) }
@@ -173,48 +180,163 @@ internal fun StatsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.lg),
         ) {
-            item(key = "stats_period_chips") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
-                ) {
-                    val periods = listOf(
-                        StatsPeriod.Month to copy.periodMonth,
-                        StatsPeriod.Year to copy.periodYear,
-                        StatsPeriod.AllTime to copy.periodAllTime,
-                    )
-                    periods.forEach { (period, label) ->
-                        val selected = selectedPeriod == period
-                        Surface(
+            if (prevMonthBanner != null) {
+                item(key = "stats_prev_month_ready_banner") {
+                    val monthNames = when (language) {
+                        AppLanguage.Portuguese -> listOf("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
+                        AppLanguage.Spanish -> listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+                        else -> listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+                    }
+                    val prevMonthName = monthNames.getOrElse(prevMonthBanner.month) { "" }
+                    val bannerTitle = when (language) {
+                        AppLanguage.Portuguese -> "Encore de $prevMonthName está pronto"
+                        AppLanguage.Spanish -> "Tu Encore de $prevMonthName está listo"
+                        else -> "$prevMonthName Encore is ready"
+                    }
+                    val bannerSubtitle = when (language) {
+                        AppLanguage.Portuguese -> "${prevMonthBanner.totalPlays} reproduções registradas • Toque para abrir"
+                        AppLanguage.Spanish -> "${prevMonthBanner.totalPlays} reproducciones • Toca para abrir"
+                        else -> "${prevMonthBanner.totalPlays} plays recorded • Tap to explore"
+                    }
+                    val badgeText = if (prevMonthBanner.isFirstDayOfMonth) {
+                        when (language) {
+                            AppLanguage.Portuguese -> "DIA 1 • NOVO"
+                            AppLanguage.Spanish -> "DÍA 1 • NUEVO"
+                            else -> "1ST • NEW"
+                        }
+                    } else {
+                        when (language) {
+                            AppLanguage.Portuguese -> "DISPONÍVEL"
+                            AppLanguage.Spanish -> "DISPONIBLE"
+                            else -> "READY"
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .elovaireClickable {
+                                onOpenRecap(prevMonthBanner.year, prevMonthBanner.month)
+                            },
+                        shape = RoundedCornerShape(ElovaireRadii.card),
+                        color = Color(0xFFA238FF).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color(0xFFA238FF).copy(alpha = 0.5f)),
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .elovaireClickable { onPeriodSelected(period) },
-                            shape = RoundedCornerShape(ElovaireRadii.pill),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            },
-                            border = if (selected) {
-                                null
-                            } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                            },
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = label,
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color(0xFFD69EFF),
+                                )
+                                Text(
+                                    text = bannerTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = bannerSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = readableSecondaryTextColor(),
+                                )
+                            }
+                            if (prevMonthBanner.topSong?.artUri != null) {
+                                ArtworkImage(
+                                    uri = prevMonthBanner.topSong.artUri,
+                                    title = bannerTitle,
+                                    modifier = Modifier.size(52.dp),
+                                    cornerRadius = 12.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "stats_period_chips") {
+                val monthShorts = when (language) {
+                    AppLanguage.Portuguese -> listOf("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
+                    AppLanguage.Spanish -> listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+                    else -> listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+                }
+                val fullYearLabel = when (language) {
+                    AppLanguage.Portuguese -> "Ano inteiro"
+                    AppLanguage.Spanish -> "Todo el año"
+                    else -> "Full year"
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
+                    ) {
+                        items(availableYears, key = { "year_$it" }) { year ->
+                            val selected = selectedYear == year
+                            Surface(
+                                modifier = Modifier.elovaireClickable { onYearSelected(year) },
+                                shape = RoundedCornerShape(ElovaireRadii.pill),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            ) {
+                                Text(
+                                    text = year.toString(),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
+                    ) {
+                        items(availableMonths, key = { "month_$it" }) { monthIdx ->
+                            val selected = selectedMonth == monthIdx
+                            Surface(
+                                modifier = Modifier.elovaireClickable { onMonthSelected(monthIdx) },
+                                shape = RoundedCornerShape(ElovaireRadii.pill),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            ) {
+                                Text(
+                                    text = monthShorts.getOrElse(monthIdx) { "" },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                        item(key = "month_full_year") {
+                            val selected = selectedMonth == null
+                            Surface(
+                                modifier = Modifier.elovaireClickable { onMonthSelected(null) },
+                                shape = RoundedCornerShape(ElovaireRadii.pill),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            ) {
+                                Text(
+                                    text = fullYearLabel,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                 )
                             }
                         }
@@ -226,7 +348,10 @@ internal fun StatsScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .elovaireClickable(enabled = stats.topSongs.isNotEmpty(), onClick = { onOpenRecap(selectedPeriod) }),
+                        .elovaireClickable(
+                            enabled = elovaire.music.droidbeauty.app.BuildConfig.DEBUG || stats.topSongs.isNotEmpty(),
+                            onClick = { onOpenRecap(selectedYear, selectedMonth) },
+                        ),
                     shape = RoundedCornerShape(ElovaireRadii.module),
                     color = heroAccent,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
@@ -287,7 +412,7 @@ internal fun StatsScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (stats.topSongs.isNotEmpty()) {
+                                if (elovaire.music.droidbeauty.app.BuildConfig.DEBUG || stats.topSongs.isNotEmpty()) {
                                     Surface(
                                         modifier = Modifier.padding(top = 4.dp),
                                         shape = RoundedCornerShape(ElovaireRadii.pill),
