@@ -30,6 +30,7 @@ internal interface AppearanceSettingsStore {
     val volumeNormalizationEnabled: StateFlow<Boolean>
     val onlineLyricsEnabled: StateFlow<Boolean>
     val nowPlayingBarStyle: StateFlow<NowPlayingBarStyle>
+    val crossfadeEnabled: StateFlow<Boolean>
     val crossfadeDurationMs: StateFlow<Long>
     val crossfadeSilenceThresholdDb: StateFlow<Float>
     val audiobookSettings: StateFlow<AudiobookSettings>

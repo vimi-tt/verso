@@ -78,6 +78,7 @@ internal fun RecentlyAddedAlbumsScreen(
     bottomPadding: Dp,
     onBack: () -> Unit,
     onAlbumSelected: (Album, ExpandOrigin) -> Unit,
+    onPlayNextAlbum: ((Album) -> Unit)? = null,
     onAddAlbumToQueue: (Album) -> Unit,
     onAddAlbumToPlaylist: (Long, Album) -> PlaylistMutationRequest,
     onCreatePlaylist: PlaylistCreateAction,
@@ -207,6 +208,7 @@ internal fun RecentlyAddedAlbumsScreen(
                                         album.songs.any { it.id !in favoriteSongIds },
                                     )
                                 },
+                                onPlayNext = onPlayNextAlbum?.let { playNext -> { playNext(album) } },
                                 onAddToQueue = { onAddAlbumToQueue(album) },
                                 onAddToPlaylist = { playlistId -> onAddAlbumToPlaylist(playlistId, album) },
                                 onCreatePlaylist = onCreatePlaylist,

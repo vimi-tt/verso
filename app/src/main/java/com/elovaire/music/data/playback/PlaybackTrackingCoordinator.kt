@@ -1,6 +1,7 @@
 package elovaire.music.droidbeauty.app.data.playback
 
 import elovaire.music.droidbeauty.app.core.AndroidAppClock
+import elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin
 import elovaire.music.droidbeauty.app.domain.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,6 +37,9 @@ internal class PlaybackTrackingCoordinator(
     private val onScrobble: suspend (Song) -> Unit,
     private val onResolveGenre: suspend (Song) -> String?,
     private val nowElapsedMs: () -> Long = AndroidAppClock::elapsedTimeMs,
+    private val nowWallMs: () -> Long = AndroidAppClock::wallTimeMs,
+    private val resolveOrigin: (PlaybackUiState, Song) -> PlaybackOrigin = { _, _ -> PlaybackOrigin.Other },
+    private val onRecordSongPlayEvent: ((Song, Long, Long, PlaybackOrigin) -> Unit)? = null,
     private val tickIntervalMs: Long = 1_000L,
 ) {
     private val lock = Any()
@@ -56,6 +60,8 @@ internal class PlaybackTrackingCoordinator(
     private var reportedYouTubeHistory: Boolean = false
     private var recordedCurrentTrack: Boolean = false
     private var trackInstanceId: Long = 0L
+    private var trackStartedAtWallMs: Long = 0L
+    private var activeOrigin: PlaybackOrigin = PlaybackOrigin.Other
 
     fun start() {
         synchronized(lock) {
@@ -130,6 +136,8 @@ internal class PlaybackTrackingCoordinator(
                 recordedCurrentTrack = false
                 lastObservedPositionMs = progressPos
                 trackInstanceId += 1L
+                trackStartedAtWallMs = nowWallMs()
+                activeOrigin = if (current != null) resolveOrigin(state, current) else PlaybackOrigin.Other
 
                 if (current != null) {
                     startedNewTrack = current
@@ -212,6 +220,8 @@ internal class PlaybackTrackingCoordinator(
                 reportedYouTubeHistory = false
                 recordedCurrentTrack = false
                 trackInstanceId += 1L
+                trackStartedAtWallMs = nowWallMs()
+                activeOrigin = resolveOrigin(state, current)
                 lastPlayTickElapsedMs = if (state.isPlaying) nowElapsedMs() else null
                 restartedTrack = current
             }
@@ -260,6 +270,8 @@ internal class PlaybackTrackingCoordinator(
 
         var ytReport: Pair<Song, Int>? = null
         var scrobbleSong: Song? = null
+        var scrobbleStartedAtMs: Long = 0L
+        var scrobbleOrigin: PlaybackOrigin = PlaybackOrigin.Other
         var extraDuration: Pair<Song, Long>? = null
         var sessionSnapshot: Triple<List<Song>, Int, Long>? = null
 
@@ -285,6 +297,8 @@ internal class PlaybackTrackingCoordinator(
                 recordedCurrentTrack = true
                 reportedExtraMs = SCROBBLE_THRESHOLD_MS
                 scrobbleSong = current
+                scrobbleStartedAtMs = trackStartedAtWallMs.takeIf { it > 0L } ?: nowWallMs()
+                scrobbleOrigin = activeOrigin
             } else if (recordedCurrentTrack && accumulatedPlayMs - reportedExtraMs >= STATS_FLUSH_INTERVAL_MS) {
                 val delta = accumulatedPlayMs - reportedExtraMs
                 reportedExtraMs = accumulatedPlayMs
@@ -301,7 +315,12 @@ internal class PlaybackTrackingCoordinator(
             }
         }
         scrobbleSong?.let { song ->
-            onRecordSongPlayed(song, SCROBBLE_THRESHOLD_MS)
+            val recordEvent = onRecordSongPlayEvent
+            if (recordEvent != null) {
+                recordEvent(song, SCROBBLE_THRESHOLD_MS, scrobbleStartedAtMs, scrobbleOrigin)
+            } else {
+                onRecordSongPlayed(song, SCROBBLE_THRESHOLD_MS)
+            }
             scope.launch {
                 runCatching { onScrobble(song) }
                 if (song.genre.isBlank() || song.genre.equals("Unknown Genre", ignoreCase = true)) {

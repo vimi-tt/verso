@@ -29,8 +29,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BlockedTrackEntity::class,
         BlockedArtistEntity::class,
         PersistedQueueEntity::class,
+        ListeningPlayEventEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 internal abstract class ElovaireDatabase : RoomDatabase() {
@@ -41,6 +42,7 @@ internal abstract class ElovaireDatabase : RoomDatabase() {
     abstract fun playbackHistoryDao(): PlaybackHistoryDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun compassoDao(): CompassoDao
+    abstract fun listeningPlayEventDao(): ListeningPlayEventDao
 
     companion object {
         fun create(context: Context): ElovaireDatabase {
@@ -66,6 +68,7 @@ internal abstract class ElovaireDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .build()
         }
@@ -281,6 +284,30 @@ internal abstract class ElovaireDatabase : RoomDatabase() {
                         "`normalizedArtist` TEXT NOT NULL, `artistName` TEXT NOT NULL, " +
                         "`blockedAt` INTEGER NOT NULL, PRIMARY KEY(`normalizedArtist`))",
                 )
+            }
+        }
+
+        internal val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `listening_play_events` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`trackId` INTEGER NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, " +
+                        "`album` TEXT NOT NULL, " +
+                        "`artUri` TEXT, " +
+                        "`genre` TEXT NOT NULL, " +
+                        "`releaseYear` INTEGER, " +
+                        "`startedAtMs` INTEGER NOT NULL, " +
+                        "`listenedMs` INTEGER NOT NULL, " +
+                        "`durationMs` INTEGER NOT NULL, " +
+                        "`origin` TEXT NOT NULL, " +
+                        "`importedFromLegacy` INTEGER NOT NULL DEFAULT 0)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_listening_play_events_startedAtMs` ON `listening_play_events` (`startedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_listening_play_events_trackId` ON `listening_play_events` (`trackId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_listening_play_events_artist` ON `listening_play_events` (`artist`)")
             }
         }
     }

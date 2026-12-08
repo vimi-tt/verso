@@ -2,6 +2,9 @@ package elovaire.music.droidbeauty.app.data.youtube
 
 import android.content.Context
 import android.net.Uri
+import elovaire.music.droidbeauty.app.data.library.db.ListeningPlayEventDao
+import elovaire.music.droidbeauty.app.data.library.db.ListeningPlayEventEntity
+import elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin
 import elovaire.music.droidbeauty.app.domain.model.AudioMediaKind
 import elovaire.music.droidbeauty.app.domain.model.Song
 import java.io.File
@@ -27,6 +30,8 @@ internal data class ListeningStatEvent(
     val song: Song,
     val timestampMs: Long,
     val listenedMs: Long,
+    val startedAtMs: Long = timestampMs,
+    val origin: PlaybackOrigin = PlaybackOrigin.Other,
 )
 
 internal data class ListeningStatEntry(
@@ -66,12 +71,22 @@ internal data class RankedAlbumStat(
 
 internal data class ListeningStatsSnapshot(
     val period: StatsPeriod = StatsPeriod.AllTime,
+    val selectedYear: Int? = null,
+    val selectedMonth: Int? = null,
     val topSongs: List<RankedSongStat> = emptyList(),
     val topArtists: List<RankedArtistStat> = emptyList(),
     val topAlbums: List<RankedAlbumStat> = emptyList(),
     val topGenre: String = "",
     val totalPlays: Int = 0,
     val totalListeningMs: Long = 0L,
+)
+
+internal data class PreviousMonthRecapReady(
+    val year: Int,
+    val month: Int,
+    val totalPlays: Int,
+    val isFirstDayOfMonth: Boolean,
+    val topSong: Song?,
 )
 
 /**
@@ -84,6 +99,7 @@ internal class ListeningStatsStore(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nowMs: () -> Long,
+    private val playEventDao: ListeningPlayEventDao? = null,
 ) {
     private val appContext = context.applicationContext
     private val legacyStatsFile = File(appContext.filesDir, "listening_stats.json")
@@ -91,9 +107,42 @@ internal class ListeningStatsStore(
     private val recentSongsFile = File(appContext.filesDir, "recent_played_songs.json")
     private val lastPlaybackFile = File(appContext.filesDir, "last_playback_session.json")
     private val lock = Any()
+    private val activeDbEventIds = HashMap<Long, Long>()
 
     private val _events = MutableStateFlow(loadInitialEvents())
     val events: StateFlow<List<ListeningStatEvent>> = _events.asStateFlow()
+
+    init {
+        if (playEventDao != null) {
+            scope.launch(ioDispatcher) {
+                runCatching {
+                    if (playEventDao.countAll() == 0) {
+                        val existing = _events.value
+                        if (existing.isNotEmpty()) {
+                            playEventDao.insertAll(
+                                existing.map { event ->
+                                    ListeningPlayEventEntity(
+                                        trackId = event.song.id,
+                                        title = event.song.title,
+                                        artist = event.song.artist,
+                                        album = event.song.album,
+                                        artUri = event.song.artUri?.toString(),
+                                        genre = event.song.genre,
+                                        releaseYear = event.song.releaseYear,
+                                        startedAtMs = event.startedAtMs.takeIf { it > 0L } ?: event.timestampMs,
+                                        listenedMs = event.listenedMs,
+                                        durationMs = event.song.durationMs,
+                                        origin = event.origin.storageKey,
+                                        importedFromLegacy = true,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private val _recentSongs = MutableStateFlow(loadInitialRecentSongs())
     val recentSongs: StateFlow<List<Song>> = _recentSongs.asStateFlow()
@@ -138,7 +187,12 @@ internal class ListeningStatsStore(
         }
     }
 
-    fun recordSongPlayed(song: Song, initialListenedMs: Long = 30_000L) {
+    fun recordSongPlayed(
+        song: Song,
+        initialListenedMs: Long = 30_000L,
+        startedAtMs: Long = nowMs(),
+        origin: PlaybackOrigin = PlaybackOrigin.Other,
+    ) {
         if (song.mediaKind != AudioMediaKind.Music) return
         val timestamp = nowMs()
         val existingGenre = _events.value
@@ -151,9 +205,36 @@ internal class ListeningStatsStore(
             song = song.copy(genre = resolvedGenre),
             timestampMs = timestamp,
             listenedMs = initialListenedMs.coerceAtLeast(0L),
+            startedAtMs = startedAtMs.takeIf { it > 0L } ?: timestamp,
+            origin = origin,
         )
         _events.update { current -> current + event }
         persistAsync()
+        if (playEventDao != null) {
+            scope.launch(ioDispatcher) {
+                runCatching {
+                    val insertedId = playEventDao.insert(
+                        ListeningPlayEventEntity(
+                            trackId = event.song.id,
+                            title = event.song.title,
+                            artist = event.song.artist,
+                            album = event.song.album,
+                            artUri = event.song.artUri?.toString(),
+                            genre = event.song.genre,
+                            releaseYear = event.song.releaseYear,
+                            startedAtMs = event.startedAtMs,
+                            listenedMs = event.listenedMs,
+                            durationMs = event.song.durationMs,
+                            origin = event.origin.storageKey,
+                            importedFromLegacy = false,
+                        ),
+                    )
+                    synchronized(lock) {
+                        activeDbEventIds[event.song.id] = insertedId
+                    }
+                }
+            }
+        }
     }
 
     fun addListenedDuration(song: Song, deltaMs: Long) {
@@ -167,6 +248,12 @@ internal class ListeningStatsStore(
             mutable
         }
         persistAsync()
+        val dbEventId = synchronized(lock) { activeDbEventIds[song.id] }
+        if (playEventDao != null && dbEventId != null) {
+            scope.launch(ioDispatcher) {
+                runCatching { playEventDao.addListenedMs(dbEventId, deltaMs) }
+            }
+        }
     }
 
     fun updateSongGenre(songId: Long, genre: String) {
@@ -184,6 +271,11 @@ internal class ListeningStatsStore(
             }
         }
         if (changed) persistAsync()
+        if (playEventDao != null) {
+            scope.launch(ioDispatcher) {
+                runCatching { playEventDao.updateGenreForTrack(songId, cleanGenre) }
+            }
+        }
     }
 
     suspend fun backfillMissingGenres(resolveGenre: suspend (Song) -> String?) {
@@ -273,11 +365,14 @@ internal class ListeningStatsStore(
                         for (i in 0 until array.length()) {
                             val obj = array.optJSONObject(i) ?: continue
                             val song = jsonToSong(obj) ?: continue
+                            val ts = obj.optLong("timestampMs", 0L)
                             add(
                                 ListeningStatEvent(
                                     song = song,
-                                    timestampMs = obj.optLong("timestampMs", 0L),
+                                    timestampMs = ts,
                                     listenedMs = obj.optLong("listenedMs", 30_000L).coerceAtLeast(0L),
+                                    startedAtMs = obj.optLong("startedAtMs", ts),
+                                    origin = PlaybackOrigin.fromStorageKey(obj.optString("origin")),
                                 ),
                             )
                         }
@@ -314,7 +409,9 @@ internal class ListeningStatsStore(
             array.put(
                 songToJson(event.song)
                     .put("timestampMs", event.timestampMs)
-                    .put("listenedMs", event.listenedMs),
+                    .put("listenedMs", event.listenedMs)
+                    .put("startedAtMs", event.startedAtMs)
+                    .put("origin", event.origin.storageKey),
             )
         }
         eventsFile.writeText(array.toString())
@@ -325,6 +422,7 @@ internal class ListeningStatsStore(
         .put("title", song.title)
         .put("artist", song.artist)
         .put("album", song.album)
+        .put("releaseYear", song.releaseYear ?: JSONObject.NULL)
         .put("genre", song.genre)
         .put("albumId", song.albumId)
         .put("durationMs", song.durationMs)
@@ -343,7 +441,7 @@ internal class ListeningStatsStore(
             isExplicit = false,
             artist = obj.optString("artist"),
             album = obj.optString("album"),
-            releaseYear = null,
+            releaseYear = obj.optInt("releaseYear", -1).takeIf { it > 0 },
             genre = obj.optString("genre"),
             audioFormat = "YouTube",
             audioQuality = null,
@@ -500,5 +598,93 @@ internal fun buildListeningStatsSnapshot(
         topGenre = topGenre,
         totalPlays = totalPlays,
         totalListeningMs = totalListeningMs,
+    )
+}
+
+internal fun availableRecapYears(
+    events: List<ListeningStatEvent>,
+    nowMs: Long,
+): List<Int> {
+    val cal = Calendar.getInstance()
+    val currentYear = cal.apply { timeInMillis = nowMs }.get(Calendar.YEAR)
+    val years = events.map { ev ->
+        cal.timeInMillis = ev.timestampMs
+        cal.get(Calendar.YEAR)
+    }.distinct().sortedDescending()
+    return years.ifEmpty { listOf(currentYear) }
+}
+
+internal fun availableRecapMonths(
+    events: List<ListeningStatEvent>,
+    year: Int,
+): List<Int> {
+    val cal = Calendar.getInstance()
+    return events.mapNotNull { ev ->
+        cal.timeInMillis = ev.timestampMs
+        if (cal.get(Calendar.YEAR) == year) cal.get(Calendar.MONTH) else null
+    }.distinct().sortedDescending()
+}
+
+internal fun previousMonthRecapReady(
+    events: List<ListeningStatEvent>,
+    nowMs: Long,
+): PreviousMonthRecapReady? {
+    val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val isFirstDay = cal.get(Calendar.DAY_OF_MONTH) == 1
+    cal.add(Calendar.MONTH, -1)
+    val prevYear = cal.get(Calendar.YEAR)
+    val prevMonth = cal.get(Calendar.MONTH)
+    val prevEvents = events.filter { ev ->
+        val evCal = Calendar.getInstance().apply { timeInMillis = ev.timestampMs }
+        evCal.get(Calendar.YEAR) == prevYear && evCal.get(Calendar.MONTH) == prevMonth
+    }
+    if (prevEvents.isEmpty()) return null
+    val topSong = prevEvents
+        .groupBy { it.song.id }
+        .maxByOrNull { (_, list) -> list.size }
+        ?.value?.lastOrNull()?.song
+    return PreviousMonthRecapReady(
+        year = prevYear,
+        month = prevMonth,
+        totalPlays = prevEvents.size,
+        isFirstDayOfMonth = isFirstDay,
+        topSong = topSong,
+    )
+}
+
+internal fun buildListeningStatsSnapshotFor(
+    events: List<ListeningStatEvent>,
+    year: Int,
+    month: Int?,
+    librarySongs: List<Song>,
+    extraSongs: List<Song> = emptyList(),
+): ListeningStatsSnapshot {
+    val cal = Calendar.getInstance()
+    val startMs = cal.apply {
+        clear()
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, month ?: Calendar.JANUARY)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val endMs = cal.apply {
+        clear()
+        set(Calendar.YEAR, if (month == null) year + 1 else year)
+        set(Calendar.MONTH, month ?: Calendar.JANUARY)
+        set(Calendar.DAY_OF_MONTH, 1)
+        if (month != null) add(Calendar.MONTH, 1)
+    }.timeInMillis
+
+    val filteredEvents = events.filter { it.timestampMs in startMs until endMs }
+    val base = buildListeningStatsSnapshot(
+        events = filteredEvents,
+        period = if (month == null) StatsPeriod.Year else StatsPeriod.Month,
+        librarySongs = librarySongs,
+        songPlayCounts = emptyMap(),
+        extraSongs = extraSongs,
+        nowMs = endMs - 1L,
+    )
+    return base.copy(
+        selectedYear = year,
+        selectedMonth = month,
     )
 }

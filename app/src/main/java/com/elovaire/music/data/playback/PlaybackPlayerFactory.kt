@@ -62,7 +62,7 @@ internal class PlaybackPlayerFactory(
             .apply {
                 repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
                 applyAudioOffloadPreferences(offloadPreferences)
-        }
+            }
         applyPreferredOutputDevice(configuredPlayer)
         return configuredPlayer
     }

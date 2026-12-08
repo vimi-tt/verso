@@ -208,6 +208,7 @@ internal class AppServices(
             scope = optionalScope,
             ioDispatcher = appDispatchers.io,
             nowMs = AndroidAppClock::wallTimeMs,
+            playEventDao = database.listeningPlayEventDao(),
         )
     }
     val listeningStatsStore: elovaire.music.droidbeauty.app.data.youtube.ListeningStatsStore
@@ -563,6 +564,33 @@ internal class AppServices(
                 listenBrainzClient.scrobble(song)
             },
             onResolveGenre = lastFmClient::resolveGenre,
+            resolveOrigin = { state, song ->
+                val label = state.sourceLabel.orEmpty()
+                val isDownloaded = youTubeDownloadManagerDelegate.isInitialized() &&
+                    youTubeDownloadManager.state.value.downloadedSongs.any { it.id == song.id }
+                when {
+                    compassoEngine.uiState.value.isActive ->
+                        elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin.Recommendation
+                    state.sourcePlaylistId != null ||
+                        label.contains("playlist", ignoreCase = true) ||
+                        label.contains("mix", ignoreCase = true) ->
+                        elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin.Playlist
+                    isDownloaded || label.contains("download", ignoreCase = true) ->
+                        elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin.Download
+                    label.contains("search", ignoreCase = true) ||
+                        label.contains("busca", ignoreCase = true) ->
+                        elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin.Search
+                    else -> elovaire.music.droidbeauty.app.data.library.db.PlaybackOrigin.Other
+                }
+            },
+            onRecordSongPlayEvent = { song, initialListenedMs, startedAtMs, origin ->
+                listeningStatsStore.recordSongPlayed(
+                    song = song,
+                    initialListenedMs = initialListenedMs,
+                    startedAtMs = startedAtMs,
+                    origin = origin,
+                )
+            },
         )
     }
 
@@ -576,7 +604,6 @@ internal class AppServices(
         startupCoordinator.startPlayback()
         portableUserDataBackupRuntime.start()
         playbackTrackingCoordinatorDelegate.value.start()
-        elovaire.music.droidbeauty.app.data.playback.CrossfadeAdvancedSettings.init(applicationContext)
         startDiscordPresenceObserver()
     }
 

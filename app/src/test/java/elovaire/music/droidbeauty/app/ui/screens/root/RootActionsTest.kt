@@ -133,6 +133,7 @@ private class FakeAppearanceSettingsStore : AppearanceSettingsStore {
     override val songCollectionSortMode = MutableStateFlow("Title")
     override val volumeNormalizationEnabled = MutableStateFlow(false)
     override val onlineLyricsEnabled = MutableStateFlow(false)
+    override val crossfadeEnabled = MutableStateFlow(false)
     override val nowPlayingBarStyle = MutableStateFlow(NowPlayingBarStyle.Compact)
     override val crossfadeDurationMs = MutableStateFlow(2_500L)
     override val crossfadeSilenceThresholdDb = MutableStateFlow(-80f)

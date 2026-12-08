@@ -297,6 +297,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.haze)
     implementation(libs.haze.blur)
+    implementation(libs.lottie.compose)
     implementation(libs.jaudiotagger)
     implementation(libs.smbj)
     implementation(libs.okhttp)
@@ -333,8 +334,8 @@ tasks.register<Test>("propertyTest") {
     group = "verification"
     description = "Runs deterministic property, invariant, and generated-sequence tests only."
     val debugUnitTest = tasks.named<Test>("testDebugUnitTest")
-    testClassesDirs = debugUnitTest.get().testClassesDirs
-    classpath = debugUnitTest.get().classpath
+    testClassesDirs = files(debugUnitTest.map { it.testClassesDirs })
+    classpath = files(debugUnitTest.map { it.classpath })
     useJUnit()
     filter {
         includeTestsMatching("*PropertyTest")
@@ -344,10 +345,8 @@ tasks.register<Test>("propertyTest") {
     }
 }
 
-tasks.configureEach {
-    if (name == "installBenchmark") {
-        mustRunAfter(":requirePhysicalPerformanceDevice")
-    }
+tasks.matching { it.name == "installBenchmark" }.configureEach {
+    mustRunAfter(":requirePhysicalPerformanceDevice")
 }
 
 tasks.register<Exec>("queryPlanCheck") {

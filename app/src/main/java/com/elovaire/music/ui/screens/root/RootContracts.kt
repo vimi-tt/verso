@@ -93,7 +93,7 @@ internal object RootRouteRegistry {
     const val YOUTUBE_LOGIN = YOUTUBE_LOGIN_ROUTE
     const val SPOTIFY_LOGIN = SPOTIFY_LOGIN_ROUTE
     const val STATS = STATS_ROUTE
-    const val RECAP = "$RECAP_ROUTE?period={period}"
+    const val RECAP = "$RECAP_ROUTE?year={year}&month={month}"
     const val SETTINGS_ACCOUNTS = "$SETTINGS_ROUTE?section=accounts"
     const val EQUALIZER = EQUALIZER_ROUTE
     const val UPSCALER = UPSCALER_ROUTE
@@ -156,7 +156,7 @@ internal object Routes {
     fun youtubeLogin(): String = YOUTUBE_LOGIN_ROUTE
     fun spotifyLogin(): String = SPOTIFY_LOGIN_ROUTE
     fun stats(): String = STATS_ROUTE
-    fun recap(period: String = "AllTime"): String = "$RECAP_ROUTE?period=${Uri.encode(period)}"
+    fun recap(year: Int, month: Int? = null): String = "$RECAP_ROUTE?year=$year&month=${month ?: -1}"
     fun settingsAccounts(): String = "$SETTINGS_ROUTE?section=accounts"
     fun youtubeCollection(
         collectionId: String,

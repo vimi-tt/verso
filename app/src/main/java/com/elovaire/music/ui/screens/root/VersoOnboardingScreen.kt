@@ -112,8 +112,8 @@ private fun onboardingCopy(language: AppLanguage): OnboardingCopy = when (langua
         feature2Desc = "Baixe faixas, álbuns e playlists para ouvir sem internet",
         feature3Title = "Letras sílaba a sílaba",
         feature3Desc = "Acompanhe cada palavra com BetterLyrics e LRCLIB",
-        feature4Title = "Estatísticas e Recap",
-        feature4Desc = "Integração com Last.fm, ranking de reproduções e Verso Recap",
+        feature4Title = "Estatísticas e Encore",
+        feature4Desc = "Integração com Last.fm, ranking de reproduções e Verso Encore",
         finishButton = "Entrar no Verso",
     )
     AppLanguage.Spanish -> OnboardingCopy(
@@ -138,8 +138,8 @@ private fun onboardingCopy(language: AppLanguage): OnboardingCopy = when (langua
         feature2Desc = "Descarga canciones, álbumes y playlists para escuchar sin conexión",
         feature3Title = "Letras sílaba a sílaba",
         feature3Desc = "Sigue cada palabra con BetterLyrics y LRCLIB",
-        feature4Title = "Estadísticas y Recap",
-        feature4Desc = "Integración con Last.fm, ranking de reproducciones y Verso Recap",
+        feature4Title = "Estadísticas y Encore",
+        feature4Desc = "Integración con Last.fm, ranking de reproducciones y Verso Encore",
         finishButton = "Abrir Verso",
     )
     else -> OnboardingCopy(
@@ -164,8 +164,8 @@ private fun onboardingCopy(language: AppLanguage): OnboardingCopy = when (langua
         feature2Desc = "Save tracks, albums, and playlists for offline listening",
         feature3Title = "Word-by-word lyrics",
         feature3Desc = "Sing along with BetterLyrics and LRCLIB fallback",
-        feature4Title = "Stats & Verso Recap",
-        feature4Desc = "Last.fm scrobbling, play rankings, and a shareable Recap",
+        feature4Title = "Stats & Verso Encore",
+        feature4Desc = "Last.fm scrobbling, play rankings, and a shareable Encore",
         finishButton = "Enter Verso",
     )
 }

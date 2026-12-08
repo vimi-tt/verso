@@ -58,8 +58,11 @@ import elovaire.music.droidbeauty.app.domain.model.Song
 import elovaire.music.droidbeauty.app.ui.components.ArtworkImage
 import elovaire.music.droidbeauty.app.ui.i18n.LocalAppLanguage
 import elovaire.music.droidbeauty.app.ui.i18n.commonUiCopy
+import elovaire.music.droidbeauty.app.ui.i18n.downloadFailedLabel
 import elovaire.music.droidbeauty.app.ui.i18n.editorialHomeCopy
 import elovaire.music.droidbeauty.app.ui.i18n.localizedCountLabel
+import elovaire.music.droidbeauty.app.ui.i18n.retryAllFailedLabel
+import elovaire.music.droidbeauty.app.ui.i18n.retryDownloadLabel
 import elovaire.music.droidbeauty.app.ui.i18n.youtubeDownloadCopy
 import elovaire.music.droidbeauty.app.ui.interaction.elovaireClickable
 import elovaire.music.droidbeauty.app.ui.screens.common.ModuleCard
@@ -108,10 +111,15 @@ internal fun YouTubeDownloadsScreen(
     downloadsState: YouTubeDownloadsState,
     favoriteSongIds: Set<Long>,
     bottomPadding: Dp,
+    totalDownloadsSizeBytes: Long = 0L,
     onBack: () -> Unit,
     onPlaySong: (Song, List<Song>, String) -> Unit,
     onOpenCollection: (YouTubeDownloadedCollection) -> Unit = {},
     onCancelDownload: (String) -> Unit,
+    onRetryDownload: (String) -> Unit = {},
+    onRetryAllFailed: () -> Unit = {},
+    onRemoveCollectionDownload: (String, List<Song>) -> Unit = { _, _ -> },
+    onClearAllDownloads: () -> Unit = {},
     onToggleFavorite: (Long) -> Unit,
 ) {
     val language = LocalAppLanguage.current
@@ -123,6 +131,7 @@ internal fun YouTubeDownloadsScreen(
     var activeTab by rememberSaveable { mutableStateOf(DownloadsTab.Collections) }
     var songFilter by rememberSaveable { mutableStateOf(DownloadsSongFilter.Alphabet) }
     var selectedLetter by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showInProgress by rememberSaveable { mutableStateOf(downloadsState.activeDownloads.isNotEmpty()) }
 
     val unknownAlbumLabel = editorialCopy.unknownAlbum
@@ -153,11 +162,31 @@ internal fun YouTubeDownloadsScreen(
             }
     }
 
-    val savedCollectionRows = remember(downloadsState.downloadedCollections) {
-        downloadsState.downloadedCollections.chunked(2)
+    val filteredCollections = remember(downloadsState.downloadedCollections, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            downloadsState.downloadedCollections
+        } else {
+            downloadsState.downloadedCollections.filter {
+                it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
+            }
+        }
     }
-    val derivedAlbumRows = remember(derivedAlbums) {
-        derivedAlbums.chunked(2)
+    val filteredDerivedAlbums = remember(derivedAlbums, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            derivedAlbums
+        } else {
+            derivedAlbums.filter {
+                it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
+            }
+        }
+    }
+    val savedCollectionRows = remember(filteredCollections) {
+        filteredCollections.chunked(2)
+    }
+    val derivedAlbumRows = remember(filteredDerivedAlbums) {
+        filteredDerivedAlbums.chunked(2)
     }
 
     val availableLetters = remember(downloadsState.downloadedSongs) {
@@ -176,11 +205,21 @@ internal fun YouTubeDownloadsScreen(
         downloadsState.downloadedSongs,
         songFilter,
         selectedLetter,
+        searchQuery,
         unknownAlbumLabel,
         unknownArtistLabel,
     ) {
         if (activeTab != DownloadsTab.Songs) return@remember emptyList<DownloadSongListEntry>()
-        val baseSongs = downloadsState.downloadedSongs
+        val q = searchQuery.trim()
+        val baseSongs = if (q.isEmpty()) {
+            downloadsState.downloadedSongs
+        } else {
+            downloadsState.downloadedSongs.filter { song ->
+                song.title.contains(q, ignoreCase = true) ||
+                    song.artist.contains(q, ignoreCase = true) ||
+                    song.album.contains(q, ignoreCase = true)
+            }
+        }
         when (songFilter) {
             DownloadsSongFilter.Alphabet -> {
                 val sorted = baseSongs.sortedBy { it.title.trim().lowercase() }
@@ -259,6 +298,44 @@ internal fun YouTubeDownloadsScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = readableSecondaryTextColor(),
                     )
+                    if (downloadsState.downloadedSongs.isNotEmpty() || downloadsState.downloadedCollections.isNotEmpty()) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val formattedSize = remember(totalDownloadsSizeBytes) {
+                            android.text.format.Formatter.formatShortFileSize(context, totalDownloadsSizeBytes)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formattedSize,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = readableSecondaryTextColor(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                                    .semantics { role = Role.Button }
+                                    .elovaireClickable(onClick = onClearAllDownloads)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = elovaire.music.droidbeauty.app.ui.i18n.clearAllDownloadsLabel(language),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        CollectionFilterSearchBar(
+                            query = searchQuery,
+                            placeholder = commonCopy.search,
+                            clearCd = elovaire.music.droidbeauty.app.ui.i18n.searchCopy(language).clearSearch,
+                            onQueryChange = { searchQuery = it },
+                            modifier = Modifier.padding(horizontal = 0.dp),
+                        )
+                    }
                     if (downloadsState.downloadedSongs.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -342,9 +419,34 @@ internal fun YouTubeDownloadsScreen(
                         AnimatedVisibility(visible = showInProgress) {
                             ModuleCard(contentPadding = PaddingValues(16.dp)) {
                                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    val hasFailed = downloadsState.activeDownloads.any {
+                                        it.status == YouTubeDownloadStatus.Failed
+                                    }
+                                    if (hasFailed) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                                    .semantics { role = Role.Button }
+                                                    .elovaireClickable(onClick = onRetryAllFailed)
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = retryAllFailedLabel(language),
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    }
                                     downloadsState.activeDownloads.forEach { task ->
                                         ActiveDownloadRow(
                                             task = task,
+                                            onRetry = { onRetryDownload(task.videoId) },
                                             onCancel = { onCancelDownload(task.videoId) },
                                         )
                                     }
@@ -413,6 +515,8 @@ internal fun YouTubeDownloadsScreen(
                                     subtitle = localizedCountLabel(collection.songs.size, "song", language),
                                     artUri = collection.thumbnailUri,
                                     onClick = { onOpenCollection(collection) },
+                                    onRemoveDownload = { onRemoveCollectionDownload(collection.id, collection.songs) },
+                                    removeDownloadCd = copy.removeDownloadAction,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -452,6 +556,8 @@ internal fun YouTubeDownloadsScreen(
                                         val first = album.songs.firstOrNull() ?: return@DownloadGridCard
                                         onPlaySong(first, album.songs, album.title)
                                     },
+                                    onRemoveDownload = { onRemoveCollectionDownload(album.key, album.songs) },
+                                    removeDownloadCd = copy.removeDownloadAction,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -572,6 +678,7 @@ internal fun YouTubeDownloadsScreen(
                                 isFavorite = entry.song.id in favoriteSongIds,
                                 onClick = { onPlaySong(entry.song, activeQueueForSongs, copy.downloadsTitle) },
                                 onToggleFavorite = { onToggleFavorite(entry.song.id) },
+                                showOverflowMenu = true,
                                 modifier = Modifier.padding(horizontal = ElovaireSpacing.screenHorizontalPadding),
                             )
                         }
@@ -729,6 +836,8 @@ private fun DownloadGridCard(
     artUri: Uri?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onRemoveDownload: (() -> Unit)? = null,
+    removeDownloadCd: String = "",
 ) {
     Column(
         modifier = modifier
@@ -749,6 +858,29 @@ private fun DownloadGridCard(
                 requestedSizePx = 320,
                 showArtworkGlow = false,
             )
+            if (onRemoveDownload != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = removeDownloadCd
+                        }
+                        .elovaireClickable(onClick = onRemoveDownload),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lucide_trash_2),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -795,6 +927,7 @@ internal fun EditorialLibrarySongRow(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
+    showOverflowMenu: Boolean = false,
 ) {
     val language = LocalAppLanguage.current
     val editorialCopy = remember(language) { editorialHomeCopy(language) }
@@ -864,6 +997,12 @@ internal fun EditorialLibrarySongRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
+            if (showOverflowMenu) {
+                SongOverflowMenuButton(
+                    song = song,
+                    tint = readableMutedIconColor(),
+                )
+            }
         }
         if (showDivider) {
             HorizontalDivider(
@@ -877,11 +1016,18 @@ internal fun EditorialLibrarySongRow(
 @Composable
 private fun ActiveDownloadRow(
     task: YouTubeDownloadTask,
+    onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val language = LocalAppLanguage.current
     val editorialCopy = remember(language) { editorialHomeCopy(language) }
     val cancelCd = editorialCopy.cancelDownloadCd(task.song.title)
+    val retryCd = retryDownloadLabel(language)
+    val failedText = if (task.song.artist.isNotBlank()) {
+        "${downloadFailedLabel(language)} · ${task.song.artist}"
+    } else {
+        downloadFailedLabel(language)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -937,12 +1083,33 @@ private fun ActiveDownloadRow(
                 }
                 YouTubeDownloadStatus.Failed -> {
                     Text(
-                        text = task.song.artist,
+                        text = failedText,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.error,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+        if (task.status == YouTubeDownloadStatus.Failed) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(ElovaireRadii.pill))
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = retryCd
+                    }
+                    .elovaireClickable(onClick = onRetry),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_lucide_rotate_cw),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
         Box(

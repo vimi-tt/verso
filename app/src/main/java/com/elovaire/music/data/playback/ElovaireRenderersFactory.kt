@@ -17,13 +17,12 @@ internal class ElovaireRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParameters: Boolean,
     ): AudioSink {
-        val sink = DefaultAudioSink.Builder(context)
+        return DefaultAudioSink.Builder(context)
             .setAudioProcessors(audioProcessors)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(
                 enableAudioOutputPlaybackParameters && audioProcessors.isNotEmpty(),
             )
             .build()
-        return sink
     }
 }

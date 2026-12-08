@@ -6,4 +6,7 @@
     <cache-path
         name="recap_shares"
         path="recap/" />
+    <cache-path
+        name="encore_shares"
+        path="encore/" />
 </paths>

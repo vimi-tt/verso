@@ -155,6 +155,7 @@ internal fun PlaylistDetailRouteHost(
     coverUriOverride: String? = null,
     downloadedVideoIds: Set<String> = emptySet(),
     onDownloadPlaylist: ((List<elovaire.music.droidbeauty.app.domain.model.Song>, elovaire.music.droidbeauty.app.data.youtube.YouTubeDownloadedCollection) -> Unit)? = null,
+    onRemovePlaylistDownload: ((String, List<elovaire.music.droidbeauty.app.domain.model.Song>) -> Unit)? = null,
     onUpdateCoverImage: ((Long, String) -> Unit)? = null,
     onExportToYouTube: (suspend (String, List<elovaire.music.droidbeauty.app.domain.model.Song>) -> Boolean)? = null,
 ) {
@@ -166,6 +167,7 @@ internal fun PlaylistDetailRouteHost(
         coverUriOverride = coverUriOverride,
         downloadedVideoIds = downloadedVideoIds,
         onDownloadPlaylist = onDownloadPlaylist,
+        onRemovePlaylistDownload = onRemovePlaylistDownload,
         onUpdateCoverImage = onUpdateCoverImage,
         onExportToYouTube = onExportToYouTube,
         favoriteSongIds = state.appState.favoriteSongIds,
@@ -194,6 +196,8 @@ internal fun PlaylistDetailRouteHost(
                 )
             }
         },
+        onPlayNextPlaylist = routeActions.playback::playNextSongs,
+        onAddPlaylistToQueue = routeActions.playback::enqueueSongs,
         onSongSelected = { song, queue ->
             routeActions.playback.playSongQueue(
                 song = song,

@@ -26,8 +26,11 @@ internal data class SongMenuActions(
     val onCreatePlaylist: PlaylistCreateAction = {
         kotlinx.coroutines.CompletableDeferred(PlaylistMutationResult.InvalidInput)
     },
+    val onPlayNext: (Song) -> Unit = {},
     val onAddToQueue: (Song) -> Unit = {},
     val onGoToAlbum: (Song) -> Unit = {},
+    val onGoToArtist: ((Song) -> Unit)? = null,
+    val onShareSong: ((Song) -> Unit)? = null,
     val onPlayRelated: ((Song) -> Unit)? = null,
     val downloadedVideoIds: Set<String> = emptySet(),
     val activeDownloadVideoIds: Set<String> = emptySet(),
@@ -57,6 +60,8 @@ internal fun rememberRootSongMenuActions(
     onDeleteSongsFromDevice: (List<Song>) -> Unit,
     openAlbum: (Album, ExpandOrigin, AlbumOpenSource) -> Unit,
     navigateToAlbumId: (Long) -> Unit,
+    navigateToArtist: ((String) -> Unit)? = null,
+    shareSong: ((Song) -> Unit)? = null,
     youTubeCatalog: YouTubeCatalogRepository? = null,
     youTubeDownloadManager: YouTubeDownloadManager? = null,
     compassoEngine: elovaire.music.droidbeauty.app.data.compasso.CompassoEngine? = null,
@@ -87,6 +92,8 @@ internal fun rememberRootSongMenuActions(
         importedPlaylistStore,
         downloadedVideoIds,
         activeDownloadVideoIds,
+        navigateToArtist,
+        shareSong,
         editableYouTubePlaylists,
         ytAccountState?.isLoggedIn,
         ytAccountState?.isSyncing,
@@ -100,6 +107,7 @@ internal fun rememberRootSongMenuActions(
                 playlistStore.addSongsToPlaylist(playlistId, listOf(song.id))
             },
             onCreatePlaylist = playlistStore::createPlaylist,
+            onPlayNext = playbackManager::playNext,
             onAddToQueue = playbackManager::enqueueSong,
             onGoToAlbum = { song ->
                 val album = albumsById[song.albumId]
@@ -109,6 +117,14 @@ internal fun rememberRootSongMenuActions(
                     navigateToAlbumId(song.albumId)
                 }
             },
+            onGoToArtist = navigateToArtist?.let { nav ->
+                { song ->
+                    if (song.artist.isNotBlank()) {
+                        nav(song.artist)
+                    }
+                }
+            },
+            onShareSong = shareSong,
             onPlayRelated = youTubeCatalog?.let { catalog ->
                 { song ->
                     val videoId = YouTubeUri.videoId(song.uri)

@@ -1,22 +1,21 @@
 package elovaire.music.droidbeauty.app.ui.screens
 
-import android.content.ContentValues
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +27,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,916 +49,867 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import elovaire.music.droidbeauty.app.BuildConfig
 import elovaire.music.droidbeauty.app.R
+import elovaire.music.droidbeauty.app.data.youtube.ListeningStatEvent
 import elovaire.music.droidbeauty.app.data.youtube.ListeningStatsSnapshot
-import elovaire.music.droidbeauty.app.data.youtube.StatsPeriod
-import elovaire.music.droidbeauty.app.domain.model.AppLanguage
+import elovaire.music.droidbeauty.app.data.youtube.RecapAggregator
+import elovaire.music.droidbeauty.app.data.youtube.RecapDebugFixtures
+import elovaire.music.droidbeauty.app.data.youtube.RecapHistoryStatus
+import elovaire.music.droidbeauty.app.data.youtube.RecapReport
 import elovaire.music.droidbeauty.app.domain.model.Song
-import elovaire.music.droidbeauty.app.ui.components.ArtworkImage
 import elovaire.music.droidbeauty.app.ui.i18n.LocalAppLanguage
 import elovaire.music.droidbeauty.app.ui.interaction.elovaireClickable
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapAnimatedBackground
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapBaseDark
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapChoreography
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapExportCache
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapInsufficientHistoryView
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapSlideKind
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.RecapSlidePalette
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide00Opening
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide01TotalTime
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide02QuizNumberOne
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide03NumberOneTrackReveal
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide04TopTracks
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide05TopArtist
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide06TopArtists
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide07TopAlbums
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide08Genres
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide09MonthlyEvolution
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide10MusicalAge
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide11ListenerProfile
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.Slide12FinalSummary
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.preloadRecapArtworkAndPalette
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.recapCopy
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.rememberRecapSlidePalette
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.renderRecapSlideTo1080x1920
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.saveRecapBitmapToGallery
+import elovaire.music.droidbeauty.app.ui.screens.library.recap.shareRecapBitmap
 import elovaire.music.droidbeauty.app.ui.theme.ElovaireRadii
-import java.io.File
-import java.io.FileOutputStream
-import kotlinx.coroutines.Dispatchers
+import java.time.ZoneId
+import java.util.Calendar
+import kotlin.math.absoluteValue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-private const val RECAP_SLIDE_COUNT = 5
-
-internal data class RecapUiCopy(
-    val introEyebrow: String,
-    val introTitle: String,
-    val introSubtitle: String,
-    val topTracksTitle: String,
-    val topArtistsTitle: String,
-    val genreTimeTitle: String,
-    val topGenreLabel: String,
-    val minutesListenedLabel: String,
-    val topArtistsHeader: String,
-    val topSongsHeader: String,
-    val shareAction: String,
-    val savedToast: String,
-    val tapToContinue: String,
-    val playsLabel: String,
-)
-
-private fun recapUiCopy(language: AppLanguage): RecapUiCopy = when (language) {
-    AppLanguage.Portuguese -> RecapUiCopy(
-        introEyebrow = "Seu ano em música",
-        introTitle = "Verso Recap",
-        introSubtitle = "Explore suas músicas, artistas e momentos mais marcantes",
-        topTracksTitle = "Suas 5 músicas mais ouvidas",
-        topArtistsTitle = "Seus 5 artistas mais ouvidos",
-        genreTimeTitle = "Seu som em números",
-        topGenreLabel = "Gênero principal",
-        minutesListenedLabel = "Minutos ouvidos",
-        topArtistsHeader = "Top Artistas",
-        topSongsHeader = "Top Músicas",
-        shareAction = "Compartilhar",
-        savedToast = "Imagem salva na galeria",
-        tapToContinue = "Toque para avançar",
-        playsLabel = "reproduções",
-    )
-    AppLanguage.Spanish -> RecapUiCopy(
-        introEyebrow = "Tu año en música",
-        introTitle = "Verso Recap",
-        introSubtitle = "Explora tus canciones, artistas y momentos más escuchados",
-        topTracksTitle = "Tus 5 canciones más escuchadas",
-        topArtistsTitle = "Tus 5 artistas más escuchados",
-        genreTimeTitle = "Tu sonido en números",
-        topGenreLabel = "Género principal",
-        minutesListenedLabel = "Minutos escuchados",
-        topArtistsHeader = "Top Artistas",
-        topSongsHeader = "Top Canciones",
-        shareAction = "Compartir",
-        savedToast = "Imagen guardada en la galería",
-        tapToContinue = "Toca para continuar",
-        playsLabel = "reproducciones",
-    )
-    else -> RecapUiCopy(
-        introEyebrow = "Your year in music",
-        introTitle = "Verso Recap",
-        introSubtitle = "Explore your top tracks, artists, and listening highlights",
-        topTracksTitle = "These were your top five tracks",
-        topArtistsTitle = "Your top five artists",
-        genreTimeTitle = "Your sound in numbers",
-        topGenreLabel = "Top Genre",
-        minutesListenedLabel = "Minutes Listened",
-        topArtistsHeader = "Top Artists",
-        topSongsHeader = "Top Songs",
-        shareAction = "Share",
-        savedToast = "Saved image to gallery",
-        tapToContinue = "Tap to continue",
-        playsLabel = "plays",
-    )
-}
-
-/**
- * Verso app icon: dark warm charcoal squircle with serif "ver / so" wordmark
- * split by an angled blue slash, rendered from the shared vector drawable.
- */
 @Composable
 internal fun VersoOption1Icon(
-    size: Dp,
+    size: Dp = 28.dp,
     modifier: Modifier = Modifier,
 ) {
     Image(
         painter = painterResource(id = R.drawable.ic_verso_app_icon),
-        contentDescription = null,
+        contentDescription = "Verso",
         modifier = modifier.size(size),
+    )
+}
+
+@Composable
+internal fun VersoBrandMark(size: Dp = 28.dp) {
+    VersoOption1Icon(
+        size = size,
+        modifier = Modifier.clip(RoundedCornerShape((size.value * 0.24f).dp)),
     )
 }
 
 @Composable
 internal fun RecapScreen(
     stats: ListeningStatsSnapshot,
+    events: List<ListeningStatEvent> = emptyList(),
+    initialWasPlaying: Boolean = true,
     onClose: () -> Unit,
     onStartBackgroundSong: (Song) -> Unit,
+    onPauseAudio: () -> Unit = {},
+    onRestorePreviousQueue: () -> Unit = {},
     onSetMuted: (Boolean) -> Unit,
+    onPlayTopTracks: (List<Song>) -> Unit = {},
+    onCreateTopPlaylist: (String, List<Song>) -> Unit = { _, _ -> },
 ) {
-    val language = LocalAppLanguage.current
-    val copy = remember(language) { recapUiCopy(language) }
     val context = LocalContext.current
+    val language = LocalAppLanguage.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var currentSlide by rememberSaveable { mutableIntStateOf(0) }
-    var isMuted by rememberSaveable { mutableStateOf(false) }
-    val finalCardGraphicsLayer = rememberGraphicsLayer()
 
-    val topSong = stats.topSongs.firstOrNull()?.song
-    LaunchedEffect(topSong?.id) {
-        if (topSong != null) {
-            onStartBackgroundSong(topSong)
+    val targetYear = remember(stats.selectedYear) {
+        stats.selectedYear ?: Calendar.getInstance().get(Calendar.YEAR)
+    }
+    val targetMonth = stats.selectedMonth?.takeIf { it in 0..11 }?.let { it + 1 }
+
+    var useDebugFixtures by rememberSaveable { mutableStateOf(BuildConfig.DEBUG) }
+    val activeEvents = remember(events, useDebugFixtures, targetYear) {
+        if (useDebugFixtures) {
+            RecapDebugFixtures.buildDebugEvents(year = targetYear)
+        } else {
+            events
         }
     }
-    LaunchedEffect(isMuted) {
-        onSetMuted(isMuted)
+    val report = remember(activeEvents, targetYear, targetMonth) {
+        RecapAggregator.aggregate(
+            events = activeEvents,
+            year = targetYear,
+            month = targetMonth,
+            zoneId = ZoneId.systemDefault(),
+        )
     }
+    val copy = remember(language, targetYear) { recapCopy(language, targetYear) }
+
+    val reduceMotion = remember(context) {
+        val scale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        scale == 0f
+    }
+
+    // Build slide sequence honestly: skip screens with missing data; 4-screen reduced mode if < 5h
+    val slideKinds = remember(report) {
+        when (report.historyStatus) {
+            RecapHistoryStatus.INSUFFICIENT -> listOf(RecapSlideKind.OPENING)
+            RecapHistoryStatus.REDUCED -> buildList {
+                add(RecapSlideKind.OPENING)
+                add(RecapSlideKind.TOTAL_TIME)
+                if (report.topTracks.isNotEmpty()) add(RecapSlideKind.NUMBER_ONE_TRACK_REVEAL)
+                add(RecapSlideKind.FINAL_SUMMARY)
+            }
+            RecapHistoryStatus.FULL -> buildList {
+                add(RecapSlideKind.OPENING)
+                add(RecapSlideKind.TOTAL_TIME)
+                if (report.quiz != null) add(RecapSlideKind.QUIZ_NUMBER_ONE)
+                if (report.topTracks.isNotEmpty()) add(RecapSlideKind.NUMBER_ONE_TRACK_REVEAL)
+                if (report.topTracks.size >= 2) add(RecapSlideKind.TOP_TRACKS)
+                if (report.topArtistSpotlight != null) add(RecapSlideKind.TOP_ARTIST)
+                if (report.topArtists.size >= 2) add(RecapSlideKind.TOP_ARTISTS)
+                if (report.topAlbums.isNotEmpty()) add(RecapSlideKind.TOP_ALBUMS)
+                if (report.genres.isNotEmpty()) add(RecapSlideKind.GENRES)
+                if (report.monthlyEvolution.any { it.minutes > 0L }) add(RecapSlideKind.MONTHLY_EVOLUTION)
+                if (report.musicalAge != null) add(RecapSlideKind.MUSICAL_AGE)
+                if (report.listenerProfile != null) add(RecapSlideKind.LISTENER_PROFILE)
+                add(RecapSlideKind.FINAL_SUMMARY)
+            }
+        }
+    }
+
+    // HorizontalPager with native swipe gestures disabled; controlled by our state machine
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { slideKinds.size })
+    val currentPage = pagerState.currentPage.coerceIn(0, (slideKinds.size - 1).coerceAtLeast(0))
+    val currentKind = slideKinds.getOrElse(currentPage) { RecapSlideKind.OPENING }
+
+    var advanceDirection by remember { mutableIntStateOf(0) }
+    var isMuted by rememberSaveable { mutableStateOf(!initialWasPlaying) }
+    var manualAdvance by rememberSaveable { mutableStateOf(false) }
+    var isHolding by remember { mutableStateOf(false) }
+    var skipQueueRestore by remember { mutableStateOf(false) }
+    var verticalDragOffset by remember { mutableFloatStateOf(0f) }
+    val slideExportLayer = rememberGraphicsLayer()
+
+    fun goToPage(target: Int) {
+        val bounded = target.coerceIn(0, slideKinds.lastIndex)
+        if (bounded == currentPage) return
+        advanceDirection = if (bounded > currentPage) 1 else -1
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        scope.launch {
+            if (reduceMotion) {
+                pagerState.scrollToPage(bounded)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = bounded,
+                    animationSpec = tween(durationMillis = RecapChoreography.EXIT_DURATION_MS),
+                )
+            }
+        }
+    }
+
+    BackHandler {
+        if (currentPage > 0) {
+            goToPage(currentPage - 1)
+        } else {
+            onClose()
+        }
+    }
+
+    // Audio playback: play featured track on screens 3 (#1 Reveal), 4 (Top 5 Tracks), and 5 (#1 Artist)
+    val featuredSong = report.topTracks.firstOrNull()?.song
+    val shouldPlayAudioOnSlide = currentKind == RecapSlideKind.NUMBER_ONE_TRACK_REVEAL ||
+        currentKind == RecapSlideKind.TOP_TRACKS ||
+        currentKind == RecapSlideKind.TOP_ARTIST
+
+    LaunchedEffect(shouldPlayAudioOnSlide, isMuted, isHolding, featuredSong?.id) {
+        if (shouldPlayAudioOnSlide && !isMuted && !isHolding && featuredSong != null) {
+            onSetMuted(false)
+            onStartBackgroundSong(featuredSong)
+        } else if (isHolding || isMuted || !shouldPlayAudioOnSlide) {
+            onPauseAudio()
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             onSetMuted(false)
+            RecapExportCache.clear()
+            if (!skipQueueRestore) {
+                onRestorePreviousQueue()
+            }
         }
     }
 
-    val top5Songs = stats.topSongs.take(5)
-    val top5Artists = stats.topArtists.take(5)
-    val totalMinutes = (stats.totalListeningMs / 60_000L).coerceAtLeast(1L)
-    val resolvedGenre = stats.topGenre.ifBlank { "Music" }
-    val heroArtUri = top5Artists.firstOrNull()?.artUri ?: topSong?.artUri
-
-    val bgGradient = when (currentSlide) {
-        0 -> listOf(Color(0xFF28193D), Color(0xFF0E1B2A), Color(0xFF0A0A0E))
-        1 -> listOf(Color(0xFF0E3C66), Color(0xFF0D2842), Color(0xFF081018))
-        2 -> listOf(Color(0xFF3E194D), Color(0xFF1F1233), Color(0xFF0A0A10))
-        3 -> listOf(Color(0xFF4B1D14), Color(0xFF241118), Color(0xFF0B0A0D))
-        else -> listOf(Color(0xFF121218), Color(0xFF0B0B0F), Color(0xFF07070A))
+    // Preload artwork & palettes for the next 2 screens
+    LaunchedEffect(currentPage, slideKinds, report) {
+        val nextUris = (1..2).mapNotNull { offset ->
+            slideKinds.getOrNull(currentPage + offset)?.let { kind ->
+                protagonistArtUriForSlide(kind, report)
+            }
+        }
+        if (nextUris.isNotEmpty()) {
+            preloadRecapArtworkAndPalette(context, nextUris)
+        }
     }
 
-    Box(
+    // Cover-derived 3-color palette interpolated smoothly in 600ms
+    val activeArtUri = remember(currentKind, report) {
+        protagonistArtUriForSlide(currentKind, report)
+    }
+    val targetPalette by rememberRecapSlidePalette(uri = activeArtUri, slideKind = currentKind)
+    val colorDur = if (reduceMotion) 0 else RecapChoreography.COLOR_TRANSITION_MS
+
+    val animDominant by animateColorAsState(targetPalette.dominant, tween(colorDur), label = "recap_dom")
+    val animVibrant by animateColorAsState(targetPalette.vibrant, tween(colorDur), label = "recap_vib")
+    val animOnColor by animateColorAsState(targetPalette.onColor, tween(colorDur), label = "recap_on")
+    val animBgTop by animateColorAsState(targetPalette.bgTop, tween(colorDur), label = "recap_top")
+    val animBgBottom by animateColorAsState(targetPalette.bgBottom, tween(colorDur), label = "recap_bot")
+    val animPosterGround by animateColorAsState(targetPalette.posterGround, tween(colorDur), label = "recap_poster")
+    val animPosterTint by animateColorAsState(targetPalette.posterTintText, tween(colorDur), label = "recap_poster_tint")
+
+    val animatedPalette = remember(
+        animDominant,
+        animVibrant,
+        animOnColor,
+        animBgTop,
+        animBgBottom,
+        animPosterGround,
+        animPosterTint,
+    ) {
+        RecapSlidePalette(
+            dominant = animDominant,
+            vibrant = animVibrant,
+            onColor = animOnColor,
+            bgTop = animBgTop,
+            bgBottom = animBgBottom,
+            posterGround = animPosterGround,
+            posterTintText = animPosterTint,
+        )
+    }
+
+    // Auto-advance segmented progress bar
+    val slideDurationMs = durationMsForSlide(currentKind)
+    val slideProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(currentPage, slideKinds.size) {
+        slideProgress.snapTo(0f)
+    }
+
+    LaunchedEffect(currentPage, currentKind, isHolding, manualAdvance, slideKinds.size, reduceMotion) {
+        val canAutoAdvance = report.historyStatus != RecapHistoryStatus.INSUFFICIENT &&
+            slideDurationMs > 0 &&
+            currentPage < slideKinds.lastIndex &&
+            !isHolding &&
+            !manualAdvance
+        if (canAutoAdvance) {
+            val remainingMs = ((1f - slideProgress.value) * slideDurationMs).toInt().coerceAtLeast(1)
+            slideProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
+            )
+            if (slideProgress.value >= 0.999f && currentPage < slideKinds.lastIndex) {
+                goToPage(currentPage + 1)
+            }
+        }
+    }
+
+    suspend fun captureCurrentSlide1080x1920(): android.graphics.Bitmap? = runCatching {
+        val cacheKey = "${targetYear}_${currentKind.name}_${useDebugFixtures}"
+        val raw = slideExportLayer.toImageBitmap().asAndroidBitmap()
+        if (raw.width <= 0 || raw.height <= 0) return@runCatching null
+        val exportTop = when (currentKind) {
+            RecapSlideKind.OPENING, RecapSlideKind.FINAL_SUMMARY -> animatedPalette.posterGround.toArgb()
+            RecapSlideKind.TOP_TRACKS -> Color(0xFFF2FF49).toArgb()
+            RecapSlideKind.QUIZ_NUMBER_ONE, RecapSlideKind.TOP_ARTIST -> Color(0xFF08080A).toArgb()
+            else -> animatedPalette.bgTop.toArgb()
+        }
+        val exportBottom = when (currentKind) {
+            RecapSlideKind.OPENING, RecapSlideKind.FINAL_SUMMARY -> animatedPalette.posterGround.toArgb()
+            RecapSlideKind.TOP_TRACKS -> Color(0xFFF2FF49).toArgb()
+            RecapSlideKind.QUIZ_NUMBER_ONE, RecapSlideKind.TOP_ARTIST -> Color(0xFF08080A).toArgb()
+            else -> animatedPalette.bgBottom.toArgb()
+        }
+        val exportInk = if (currentKind == RecapSlideKind.TOP_TRACKS) Color(0xFF08080A).toArgb() else animatedPalette.onColor.toArgb()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            renderRecapSlideTo1080x1920(
+                source = raw,
+                bgTopArgb = exportTop,
+                bgBottomArgb = exportBottom,
+                onColorArgb = exportInk,
+                watermarkText = copy.watermark,
+            )
+        }.also { RecapExportCache.put(cacheKey, it) }
+    }.getOrNull()
+
+    // Swipe-down dismiss transform (shrinks toward bottom-right corner and fades)
+    val dismissFraction = (verticalDragOffset / 600f).coerceIn(0f, 1f)
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(bgGradient))
-            .pointerInput(currentSlide) {
-                detectTapGestures { offset ->
-                    if (currentSlide < RECAP_SLIDE_COUNT - 1) {
-                        if (offset.x < size.width * 0.30f) {
-                            currentSlide = (currentSlide - 1).coerceAtLeast(0)
+            .background(RecapBaseDark)
+            .graphicsLayer {
+                val s = 1f - dismissFraction * 0.22f
+                scaleX = s
+                scaleY = s
+                translationY = verticalDragOffset.coerceAtLeast(0f)
+                translationX = dismissFraction * 36f
+                alpha = (1f - dismissFraction * 0.65f).coerceIn(0.35f, 1f)
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (verticalDragOffset > 200f) {
+                            onClose()
                         } else {
-                            currentSlide = (currentSlide + 1).coerceAtMost(RECAP_SLIDE_COUNT - 1)
+                            verticalDragOffset = 0f
                         }
-                    } else if (offset.x < size.width * 0.25f) {
-                        currentSlide = (currentSlide - 1).coerceAtLeast(0)
-                    }
-                }
+                    },
+                    onDragCancel = { verticalDragOffset = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        verticalDragOffset = (verticalDragOffset + dragAmount).coerceAtLeast(0f)
+                    },
+                )
             },
+        contentAlignment = Alignment.Center,
     ) {
-        if (heroArtUri != null && currentSlide == 0) {
-            ArtworkImage(
-                uri = heroArtUri,
-                title = copy.introTitle,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(64.dp)
-                    .alpha(0.32f),
-                cornerRadius = 0.dp,
-            )
-        }
+        val isSmallScreen = maxWidth < 360.dp
+        val isLargeScreen = maxWidth > 520.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Story-style segmented tab bars
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    repeat(RECAP_SLIDE_COUNT) { index ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(ElovaireRadii.pill))
-                                .background(
-                                    if (index <= currentSlide) {
-                                        Color.White
-                                    } else {
-                                        Color.White.copy(alpha = 0.28f)
-                                    },
-                                )
-                                .elovaireClickable { currentSlide = index },
-                        )
-                    }
-                }
-
-                // Header: Verso Option 1 icon + "Verso" | Mute | Close
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        VersoOption1Icon(size = 24.dp)
-                        Text(
-                            text = "Verso",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .elovaireClickable { isMuted = !isMuted },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (isMuted) R.drawable.ic_lucide_volume_x else R.drawable.ic_lucide_volume_2,
-                                ),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .elovaireClickable(onClick = onClose),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_lucide_x),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
+        // Full-viewport background (seamless edge-to-edge poster color on poster slides)
+        when (currentKind) {
+            RecapSlideKind.OPENING, RecapSlideKind.FINAL_SUMMARY -> {
+                Box(modifier = Modifier.fillMaxSize().background(animatedPalette.posterGround))
             }
-
-            // Slide Content
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = currentSlide,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "RecapSlideTransition",
-                ) { slide ->
-                    when (slide) {
-                        0 -> RecapIntroSlide(
-                            copy = copy,
-                            heroArtUri = heroArtUri,
-                            topSong = topSong,
-                            totalPlays = stats.totalPlays,
-                            totalMinutes = totalMinutes,
-                        )
-                        1 -> RecapTopTracksSlide(
-                            copy = copy,
-                            topSongs = top5Songs,
-                        )
-                        2 -> RecapTopArtistsSlide(
-                            copy = copy,
-                            topArtists = top5Artists,
-                        )
-                        3 -> RecapGenreAndTimeSlide(
-                            copy = copy,
-                            topGenre = resolvedGenre,
-                            totalMinutes = totalMinutes,
-                            totalPlays = stats.totalPlays,
-                        )
-                        else -> Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawWithContent {
-                                    finalCardGraphicsLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(finalCardGraphicsLayer)
-                                },
-                        ) {
-                            RecapFinalSummaryCard(
-                                copy = copy,
-                                periodLabel = when (stats.period) {
-                                    StatsPeriod.Month -> statsUiCopy(language).periodMonth
-                                    StatsPeriod.Year -> statsUiCopy(language).periodYear
-                                    StatsPeriod.AllTime -> statsUiCopy(language).periodAllTime
-                                },
-                                heroArtUri = heroArtUri,
-                                topArtists = top5Artists.map { it.artist },
-                                topSongs = top5Songs.map { it.song.title },
-                                totalMinutes = totalMinutes,
-                                topGenre = resolvedGenre,
-                            )
-                        }
-                    }
-                }
+            RecapSlideKind.TOP_TRACKS -> {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF2FF49)))
             }
-
-            // Footer
-            if (currentSlide == RECAP_SLIDE_COUNT - 1) {
-                val savePngLabel = when (language) {
-                    AppLanguage.Portuguese -> "Baixar PNG"
-                    AppLanguage.Spanish -> "Descargar PNG"
-                    else -> "Save PNG"
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(ElovaireRadii.pill))
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .elovaireClickable {
-                                scope.launch {
-                                    val bitmap = finalCardGraphicsLayer.toImageBitmap().asAndroidBitmap()
-                                    val saved = saveRecapBitmapToGallery(context, bitmap)
-                                    if (saved) {
-                                        Toast.makeText(context, copy.savedToast, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_lucide_download),
-                            contentDescription = savePngLabel,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = savePngLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 1,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(ElovaireRadii.pill))
-                            .background(Color.White)
-                            .elovaireClickable {
-                                scope.launch {
-                                    val bitmap = finalCardGraphicsLayer.toImageBitmap().asAndroidBitmap()
-                                    shareRecapBitmap(context, bitmap)
-                                }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_lucide_share_2),
-                            contentDescription = copy.shareAction,
-                            tint = Color.Black,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = copy.shareAction,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.Black,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    text = copy.tapToContinue,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.65f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp),
+            RecapSlideKind.QUIZ_NUMBER_ONE, RecapSlideKind.TOP_ARTIST -> {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF08080A)))
+            }
+            else -> {
+                RecapAnimatedBackground(
+                    bgTop = animatedPalette.bgTop,
+                    bgBottom = animatedPalette.bgBottom,
+                    vibrant = animatedPalette.vibrant,
+                    slideIndex = currentPage,
+                    advanceDirection = advanceDirection,
+                    reduceMotion = reduceMotion,
+                    isPaused = isHolding,
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun RecapIntroSlide(
-    copy: RecapUiCopy,
-    heroArtUri: android.net.Uri?,
-    topSong: Song?,
-    totalPlays: Int,
-    totalMinutes: Long,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text(
-            text = copy.introEyebrow,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color(0xFFFF6E4A),
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = copy.introTitle,
-            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        ArtworkImage(
-            uri = heroArtUri,
-            title = copy.introTitle,
-            modifier = Modifier.size(210.dp),
-            cornerRadius = 20.dp,
-        )
-        Text(
-            text = copy.introSubtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.80f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        if (topSong != null) {
-            Text(
-                text = "${topSong.title} • $totalPlays ${copy.playsLabel} • ${totalMinutes}m",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.68f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecapTopTracksSlide(
-    copy: RecapUiCopy,
-    topSongs: List<elovaire.music.droidbeauty.app.data.youtube.RankedSongStat>,
-) {
-    val rowColors = listOf(
-        Color(0xFF0A8FD8),
-        Color(0xFF0A74B0),
-        Color(0xFF085C8C),
-        Color(0xFF07476D),
-        Color(0xFF063452),
-    )
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = copy.topTracksTitle,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-        )
-        topSongs.forEachIndexed { index, stat ->
-            val bg = rowColors.getOrElse(index) { rowColors.last() }
-            if (index == 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(148.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(bg),
-                ) {
-                    ArtworkImage(
-                        uri = stat.song.artUri,
-                        title = stat.song.title,
-                        modifier = Modifier
-                            .width(148.dp)
-                            .fillMaxHeight(),
-                        cornerRadius = 0.dp,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "#1",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                        Text(
-                            text = stat.song.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stat.song.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = "${stat.playCount} ${copy.playsLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bg),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ArtworkImage(
-                        uri = stat.song.artUri,
-                        title = stat.song.title,
-                        modifier = Modifier.size(58.dp),
-                        cornerRadius = 0.dp,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "${index + 1}. ${stat.song.title}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stat.song.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecapTopArtistsSlide(
-    copy: RecapUiCopy,
-    topArtists: List<elovaire.music.droidbeauty.app.data.youtube.RankedArtistStat>,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            text = copy.topArtistsTitle,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-        )
-        topArtists.forEachIndexed { index, stat ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = if (index == 0) 0.16f else 0.08f))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "${index + 1}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (index == 0) Color(0xFFFF6E4A) else Color.White.copy(alpha = 0.75f),
-                    modifier = Modifier.width(24.dp),
-                    textAlign = TextAlign.Center,
-                )
-                ArtworkImage(
-                    uri = stat.artUri,
-                    title = stat.artist,
-                    modifier = Modifier.size(52.dp),
-                    cornerRadius = 26.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stat.artist,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${stat.playCount} ${copy.playsLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecapGenreAndTimeSlide(
-    copy: RecapUiCopy,
-    topGenre: String,
-    totalMinutes: Long,
-    totalPlays: Int,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(26.dp),
-    ) {
-        Text(
-            text = copy.genreTimeTitle,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = copy.minutesListenedLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.72f),
-            )
-            Text(
-                text = "%,d".format(totalMinutes),
-                style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Black),
-                color = Color(0xFFFF6E4A),
-            )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = copy.topGenreLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.72f),
-            )
-            Text(
-                text = topGenre,
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "$totalPlays ${copy.playsLabel}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.68f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecapFinalSummaryCard(
-    copy: RecapUiCopy,
-    periodLabel: String,
-    heroArtUri: android.net.Uri?,
-    topArtists: List<String>,
-    topSongs: List<String>,
-    totalMinutes: Long,
-    topGenre: String,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF1A1A1E)),
-    ) {
-        // Top visual banner (inspired by Spotify Wrapped summary card)
+        // Centered phone-ratio container on tablets/foldables; full width on phones
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(210.dp)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF19183D), Color(0xFFFF6E4A)),
-                    ),
+                .fillMaxHeight()
+                .then(
+                    if (isLargeScreen) {
+                        Modifier
+                            .widthIn(max = 430.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(32.dp))
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
                 ),
         ) {
-            Text(
-                text = "2026",
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-2).sp,
-                ),
-                color = Color.White.copy(alpha = 0.24f),
+            // Story content area (recorded into slideExportLayer for 1080x1920 export)
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 12.dp),
-            )
-            ArtworkImage(
-                uri = heroArtUri,
-                title = "Verso Recap",
-                modifier = Modifier
-                    .size(156.dp)
-                    .align(Alignment.Center),
-                cornerRadius = 14.dp,
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 72.dp, bottom = 56.dp)
+                    .drawWithContent {
+                        slideExportLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(slideExportLayer)
+                    },
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = copy.topArtistsHeader,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.62f),
+                if (report.historyStatus == RecapHistoryStatus.INSUFFICIENT) {
+                    RecapInsufficientHistoryView(
+                        year = targetYear,
+                        copy = copy,
+                        palette = animatedPalette,
+                        playsNeeded = report.playsNeededForRecap,
+                        isSmallScreen = isSmallScreen,
                     )
-                    topArtists.take(5).forEachIndexed { index, artist ->
-                        Text(
-                            text = "${index + 1} $artist",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = copy.topSongsHeader,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.62f),
-                    )
-                    topSongs.take(5).forEachIndexed { index, song ->
-                        Text(
-                            text = "${index + 1} $song",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                } else {
+                    HorizontalPager(
+                        state = pagerState,
+                        userScrollEnabled = false,
+                        beyondViewportPageCount = 1,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(currentPage, currentKind, slideKinds.size) {
+                                detectTapGestures(
+                                    onPress = {
+                                        isHolding = true
+                                        tryAwaitRelease()
+                                        isHolding = false
+                                    },
+                                    onTap = { offset ->
+                                        val isInteractiveSlide = currentKind == RecapSlideKind.QUIZ_NUMBER_ONE ||
+                                            currentKind == RecapSlideKind.FINAL_SUMMARY
+                                        if (!isInteractiveSlide) {
+                                            when {
+                                                offset.x < size.width * 0.33f -> goToPage(currentPage - 1)
+                                                offset.x > size.width * 0.66f -> goToPage(currentPage + 1)
+                                                // Center third: neutral (no navigation)
+                                            }
+                                        } else if (offset.x < size.width * 0.22f && currentPage > 0) {
+                                            goToPage(currentPage - 1)
+                                        }
+                                    },
+                                )
+                            },
+                    ) { page ->
+                        val kind = slideKinds.getOrNull(page) ?: return@HorizontalPager
+                        val isActive = page == currentPage
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (!reduceMotion) {
+                                        translationY = -pageOffset * 16.dp.toPx()
+                                        alpha = (1f - pageOffset * 0.65f).coerceIn(0f, 1f)
+                                    }
+                                },
+                        ) {
+                            when (kind) {
+                                RecapSlideKind.OPENING -> Slide00Opening(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.TOTAL_TIME -> Slide01TotalTime(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    language = language,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.QUIZ_NUMBER_ONE -> Slide02QuizNumberOne(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    reduceMotion = reduceMotion,
+                                    onQuizAnswered = {
+                                        scope.launch {
+                                            delay(2000L)
+                                            if (pagerState.currentPage == page && page < slideKinds.lastIndex) {
+                                                goToPage(page + 1)
+                                            }
+                                        }
+                                    },
+                                )
+                                RecapSlideKind.NUMBER_ONE_TRACK_REVEAL -> Slide03NumberOneTrackReveal(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.TOP_TRACKS -> Slide04TopTracks(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.TOP_ARTIST -> Slide05TopArtist(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    language = language,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.TOP_ARTISTS -> Slide06TopArtists(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.TOP_ALBUMS -> Slide07TopAlbums(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.GENRES -> Slide08Genres(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.MONTHLY_EVOLUTION -> Slide09MonthlyEvolution(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.MUSICAL_AGE -> Slide10MusicalAge(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.LISTENER_PROFILE -> Slide11ListenerProfile(
+                                    isActive = isActive,
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    reduceMotion = reduceMotion,
+                                )
+                                RecapSlideKind.FINAL_SUMMARY -> Slide12FinalSummary(
+                                    report = report,
+                                    copy = copy,
+                                    palette = animatedPalette,
+                                    isSmallScreen = isSmallScreen,
+                                    onShare = {
+                                        scope.launch {
+                                            val bmp = captureCurrentSlide1080x1920()
+                                            val shared = bmp != null && shareRecapBitmap(context, bmp, copy.watermark)
+                                            if (!shared) {
+                                                Toast.makeText(context, copy.saveErrorToast, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    onSaveImage = {
+                                        scope.launch {
+                                            val bmp = captureCurrentSlide1080x1920()
+                                            val ok = bmp != null && saveRecapBitmapToGallery(
+                                                context = context,
+                                                bitmap = bmp,
+                                                filename = "verso-encore-$targetYear-summary.png",
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) copy.savedToast else copy.saveErrorToast,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                    onCreatePlaylist = {
+                                        val songs = report.topYearPlaylistSongs
+                                        if (songs.isNotEmpty()) {
+                                            onCreateTopPlaylist(copy.playlistName, songs)
+                                            Toast.makeText(context, copy.playlistCreatedToast, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onReplay = {
+                                        goToPage(0)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            // Chrome overlay (progress bars, #VERSOENCORE tag, top-right controls, discrete bottom share)
+            // Adapts ink cleanly for light yellow poster slide (TOP_TRACKS)
+            val isLightPosterSlide = currentKind == RecapSlideKind.TOP_TRACKS
+            val chromeInk = if (isLightPosterSlide) Color(0xFF08080A) else animatedPalette.onColor
+            val chromePillBg = if (isLightPosterSlide) Color.Black.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.24f)
+            val chromeAlpha = if (isHolding) 0f else 1f
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+                    .alpha(chromeAlpha),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = copy.minutesListenedLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.62f),
-                    )
-                    Text(
-                        text = "%,d".format(totalMinutes),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                        color = Color.White,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = copy.topGenreLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.62f),
-                    )
-                    Text(
-                        text = topGenre,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Segmented 3dp progress bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        slideKinds.forEachIndexed { index, _ ->
+                            val fillFraction = when {
+                                index < currentPage -> 1f
+                                index == currentPage -> {
+                                    if (slideDurationMs == 0 || report.historyStatus == RecapHistoryStatus.INSUFFICIENT) {
+                                        1f
+                                    } else {
+                                        slideProgress.value
+                                    }
+                                }
+                                else -> 0f
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                    .background(chromeInk.copy(alpha = 0.30f))
+                                    .elovaireClickable { goToPage(index) },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(fillFraction.coerceIn(0f, 1f))
+                                        .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                        .background(chromeInk),
+                                )
+                            }
+                        }
+                    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    VersoOption1Icon(size = 24.dp)
-                    Text(
-                        text = "Verso",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                    )
+                    // Top controls row: #VERSOENCORE brand tag + Debug toggle (debug only) + Sound & Close pill
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = copy.brandTag,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-0.3).sp,
+                                ),
+                                color = chromeInk,
+                            )
+                            if (BuildConfig.DEBUG) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                        .background(
+                                            if (useDebugFixtures) animatedPalette.vibrant
+                                            else chromePillBg,
+                                        )
+                                        .border(
+                                            1.dp,
+                                            chromeInk.copy(alpha = 0.16f),
+                                            RoundedCornerShape(ElovaireRadii.pill),
+                                        )
+                                        .elovaireClickable { useDebugFixtures = !useDebugFixtures }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = copy.debugButton,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (useDebugFixtures && animatedPalette.vibrant.luminance() > 0.5f) {
+                                            RecapBaseDark
+                                        } else {
+                                            chromeInk
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // Translucent top-right pill (matches home screen top bar)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(ElovaireRadii.pill))
+                                .background(chromePillBg)
+                                .border(
+                                    width = 1.dp,
+                                    color = chromeInk.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(ElovaireRadii.pill),
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // Manual advance accessibility toggle
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = if (manualAdvance) copy.cdManualAdvanceOn else copy.cdManualAdvanceOff
+                                    }
+                                    .elovaireClickable { manualAdvance = !manualAdvance },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (manualAdvance) R.drawable.ic_lucide_play else R.drawable.ic_lucide_pause,
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (manualAdvance && !isLightPosterSlide) animatedPalette.vibrant else chromeInk,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+
+                            // Sound toggle
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = if (isMuted) copy.cdUnmute else copy.cdMute
+                                    }
+                                    .elovaireClickable { isMuted = !isMuted },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (isMuted) R.drawable.ic_lucide_volume_x else R.drawable.ic_lucide_volume_2,
+                                    ),
+                                    contentDescription = null,
+                                    tint = chromeInk,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            // Close button
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = copy.cdClose
+                                    }
+                                    .elovaireClickable(onClick = onClose),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_x),
+                                    contentDescription = null,
+                                    tint = chromeInk,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                Text(
-                    text = "VERSO RECAP • ${periodLabel.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.62f),
-                )
+
+                // Bottom bar: discrete share icon for current slide (except Final Summary which has full actions)
+                if (report.historyStatus != RecapHistoryStatus.INSUFFICIENT && currentKind != RecapSlideKind.FINAL_SUMMARY) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(chromePillBg)
+                                .border(1.dp, chromeInk.copy(alpha = 0.14f), CircleShape)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = copy.cdShareSlide
+                                }
+                                .elovaireClickable {
+                                    scope.launch {
+                                        val bmp = captureCurrentSlide1080x1920()
+                                        val shared = bmp != null && shareRecapBitmap(context, bmp, copy.watermark)
+                                        if (!shared) {
+                                            Toast.makeText(context, copy.saveErrorToast, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_share_2),
+                                contentDescription = null,
+                                tint = chromeInk.copy(alpha = 0.90f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(1.dp))
+                }
             }
         }
     }
 }
 
-private suspend fun saveRecapBitmapToGallery(context: Context, bitmap: Bitmap): Boolean =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val filename = "verso-recap.png"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Verso")
-                }
-                val uri = context.contentResolver.insert(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    values,
-                ) ?: return@runCatching false
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                } ?: return@runCatching false
-                true
-            } else {
-                val dir = File(context.cacheDir, "recap").apply { mkdirs() }
-                val file = File(dir, filename)
-                FileOutputStream(file).use { stream ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                }
-                true
-            }
-        }.getOrDefault(false)
-    }
+private fun durationMsForSlide(kind: RecapSlideKind): Int = when (kind) {
+    RecapSlideKind.TOP_TRACKS,
+    RecapSlideKind.TOP_ARTISTS,
+    RecapSlideKind.TOP_ALBUMS,
+    -> 7500
+    RecapSlideKind.QUIZ_NUMBER_ONE,
+    RecapSlideKind.FINAL_SUMMARY,
+    -> 0
+    else -> 5000
+}
 
-private suspend fun shareRecapBitmap(context: Context, bitmap: Bitmap) {
-    val uri = withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = File(context.cacheDir, "recap").apply { mkdirs() }
-            val file = File(dir, "verso-recap.png")
-            FileOutputStream(file).use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            }
-            FileProvider.getUriForFile(
-                context,
-                "${BuildConfig.APPLICATION_ID}.update.fileprovider",
-                file,
-            )
-        }.getOrNull()
-    } ?: return
-
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, "Verso Recap"))
+private fun protagonistArtUriForSlide(
+    kind: RecapSlideKind,
+    report: RecapReport,
+): Uri? = when (kind) {
+    RecapSlideKind.OPENING -> null
+    RecapSlideKind.TOP_ARTIST,
+    RecapSlideKind.TOP_ARTISTS,
+    -> report.topArtistSpotlight?.artUri ?: report.topTracks.firstOrNull()?.song?.artUri
+    RecapSlideKind.TOP_ALBUMS -> report.topAlbums.firstOrNull()?.artUri ?: report.topTracks.firstOrNull()?.song?.artUri
+    RecapSlideKind.MONTHLY_EVOLUTION -> report.monthlyEvolution.maxByOrNull { it.minutes }?.topTrackArtUri
+        ?: report.topTracks.firstOrNull()?.song?.artUri
+    else -> report.topTracks.firstOrNull()?.song?.artUri ?: report.topArtistSpotlight?.artUri
 }

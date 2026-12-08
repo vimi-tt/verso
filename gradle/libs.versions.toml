@@ -12,6 +12,7 @@ navigation = "2.10.2"
 profileInstaller = "1.4.1"
 palette = "1.1.0"
 haze = "2.0.1"
+lottieCompose = "6.7.1"
 jaudiotagger = "3.0.1"
 junit = "4.13.2"
 androidxTestJunit = "1.3.0"
@@ -123,6 +124,7 @@ json-unit-test = { group = "org.json", name = "json", version.ref = "jsonUnitTes
 leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottieCompose" }
 
 jetbrains-annotations = { group = "org.jetbrains", name = "annotations", version.ref = "annotations" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }

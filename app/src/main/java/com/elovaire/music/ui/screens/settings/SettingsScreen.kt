@@ -10,15 +10,24 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -129,6 +138,15 @@ import elovaire.music.droidbeauty.app.ui.theme.ToggleEnabledGreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+private enum class SettingsCategory {
+    APPEARANCE,
+    SOUND,
+    QUALITY_STORAGE,
+    ACCOUNTS,
+    BACKUP,
+    OTHER,
+}
+
 @Composable
 internal fun SettingsScreen(
     themeMode: ThemeMode,
@@ -142,8 +160,7 @@ internal fun SettingsScreen(
     libraryContentRevision: String,
     volumeNormalizationEnabled: Boolean,
     onlineLyricsEnabled: Boolean,
-    crossfadeDurationMs: Long,
-    crossfadeSilenceThresholdDb: Float,
+    crossfadeEnabled: Boolean,
     upscalerSettings: UpscalerSettings,
     bottomPadding: Dp,
     onBack: () -> Unit,
@@ -152,8 +169,8 @@ internal fun SettingsScreen(
     onAppLanguageSelected: (AppLanguage) -> Unit,
     onVolumeNormalizationChanged: (Boolean) -> Unit,
     onOnlineLyricsChanged: (Boolean) -> Unit,
+    onCrossfadeEnabledChanged: (Boolean) -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenCrossfade: () -> Unit,
     onOpenUpscaler: () -> Unit,
     onOpenAudiobookSettings: () -> Unit,
     onOpenLibraryFolders: () -> Unit,
@@ -204,13 +221,23 @@ internal fun SettingsScreen(
     onImportPlaylistLink: suspend (String, String?) -> Int = { _, _ -> 0 },
     scrollToAccounts: Boolean = false,
 ) {
-    val listState = rememberElovaireLazyListState("settings_screen")
+    val hubListState = rememberElovaireLazyListState("settings_hub")
+    var selectedCategory by rememberSaveable {
+        mutableStateOf<SettingsCategory?>(if (scrollToAccounts) SettingsCategory.ACCOUNTS else null)
+    }
     LaunchedEffect(scrollToAccounts) {
         if (scrollToAccounts) {
-            listState.scrollToItem(0)
+            selectedCategory = SettingsCategory.ACCOUNTS
         }
     }
+    BackHandler(enabled = selectedCategory != null && !scrollToAccounts) {
+        selectedCategory = null
+    }
     val copy = remember(appLanguage) { settingsCopy(appLanguage) }
+    val commonCopy = remember(appLanguage) { commonUiCopy(appLanguage) }
+    val qualityCopy = remember(appLanguage) {
+        elovaire.music.droidbeauty.app.ui.i18n.youtubeQualityCopy(appLanguage)
+    }
     val styleCopy = remember(appLanguage) { nowPlayingBarStyleCopy(appLanguage) }
     val upscalerCopy = elovaire.music.droidbeauty.app.ui.i18n.upscalerCopy(appLanguage)
     val upscalerStatusCopy = remember(appLanguage) { upscalerStateCopy(appLanguage) }
@@ -220,6 +247,30 @@ internal fun SettingsScreen(
     val scanStatusCopy = remember(appLanguage) { libraryScanStatusCopy(appLanguage) }
     val motionTransitions = rememberMotionTransitions()
     val updateState by updateController.uiState.collectAsStateWithLifecycle()
+    val accountsTitle = when (appLanguage) {
+        AppLanguage.Portuguese -> "Contas"
+        AppLanguage.Spanish -> "Cuentas"
+        AppLanguage.French -> "Comptes"
+        AppLanguage.German -> "Konten"
+        AppLanguage.Italian -> "Account"
+        else -> "Accounts"
+    }
+    val backupTitle = when (appLanguage) {
+        AppLanguage.Portuguese -> "Backup e importação"
+        AppLanguage.Spanish -> "Copia de seguridad e importación"
+        AppLanguage.French -> "Sauvegarde et importation"
+        AppLanguage.German -> "Backup & Import"
+        AppLanguage.Italian -> "Backup e importazione"
+        else -> "Backup & import"
+    }
+    fun categoryTitle(category: SettingsCategory): String = when (category) {
+        SettingsCategory.APPEARANCE -> copy.appearance
+        SettingsCategory.SOUND -> copy.sound
+        SettingsCategory.QUALITY_STORAGE -> qualityCopy.sectionTitle
+        SettingsCategory.ACCOUNTS -> accountsTitle
+        SettingsCategory.BACKUP -> backupTitle
+        SettingsCategory.OTHER -> copy.otherSettings
+    }
     var scanPopupVisible by remember { mutableStateOf(false) }
     var scanPopupDone by remember { mutableStateOf(false) }
     var scanRequestId by remember { mutableStateOf(0) }
@@ -262,39 +313,142 @@ internal fun SettingsScreen(
         }
         if (scanRequestId == activeRequestId) scanPopupVisible = false
     }
+    val context = LocalContext.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LazyColumn(
-            state = listState,
-            overscrollEffect = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .ensureSingleItemRubberBand(listState),
-            contentPadding = PaddingValues(
-                start = ElovaireSpacing.screenHorizontalPadding,
-                top = topBarOccupiedHeight() + ElovaireSpacing.sm,
-                end = ElovaireSpacing.screenHorizontalPadding,
-                bottom = bottomPadding + buttonNavigationScrollBoost() + ElovaireSpacing.xl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.xl),
-        ) {
-            item(key = "settings_accounts_header") {
-                val accountsTitle = when (appLanguage) {
-                    AppLanguage.Portuguese -> "Contas"
-                    AppLanguage.Spanish -> "Cuentas"
-                    AppLanguage.French -> "Comptes"
-                    AppLanguage.German -> "Konten"
-                    AppLanguage.Italian -> "Account"
-                    else -> "Accounts"
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = {
+                val forward = targetState != null && initialState == null
+                val enterOffset: (Int) -> Int = { width -> if (forward) width / 5 else -width / 8 }
+                val exitOffset: (Int) -> Int = { width -> if (forward) -width / 8 else width / 5 }
+                (slideInHorizontally(tween(220), enterOffset) + fadeIn(tween(200)))
+                    .togetherWith(slideOutHorizontally(tween(180), exitOffset) + fadeOut(tween(150)))
+            },
+            label = "settings_category_transition",
+            modifier = Modifier.fillMaxSize(),
+        ) { activeCategory ->
+            if (activeCategory == null) {
+                val themeLabel = when (themeMode) {
+                    ThemeMode.Light -> commonCopy.light
+                    ThemeMode.Dark -> commonCopy.dark
+                    ThemeMode.System -> commonCopy.system
                 }
-                SettingsSectionHeader(
-                    title = accountsTitle,
-                    iconResId = R.drawable.ic_lucide_user_round,
+                val eqLabel = equalizerStatusLabel(
+                    language = appLanguage,
+                    presetName = eqSettings.matchingEqPresetName()?.let { localizedEqualizerPreset(it, appLanguage) }
+                        ?: equalizerCustomLabel(appLanguage).takeIf { EqValuePolicy.hasSignalAlteringEffects(eqSettings) },
                 )
-            }
+                val crossfadeLabel = if (crossfadeEnabled) {
+                    upscalerStatusCopy.enabled
+                } else {
+                    upscalerStatusCopy.disabled
+                }
+                val wifiQualityLabel = when (youTubeQualityState.wifiStreamingQuality) {
+                    com.verso.innertube.stream.AudioPreference.HIGHEST -> qualityCopy.qualityHighest
+                    com.verso.innertube.stream.AudioPreference.BALANCED -> qualityCopy.qualityBalanced
+                    com.verso.innertube.stream.AudioPreference.LOWEST -> qualityCopy.qualityLowest
+                }
+                val downloadsSizeLabel = remember(downloadsSizeBytes, context) {
+                    android.text.format.Formatter.formatShortFileSize(context, downloadsSizeBytes)
+                }
+                val connectedAccounts = remember(
+                    youTubeAccountState.isLoggedIn,
+                    lastFmState.isLoggedIn,
+                    listenBrainzState.isLoggedIn,
+                    discordRpcState.isLoggedIn,
+                ) {
+                    buildList {
+                        if (youTubeAccountState.isLoggedIn) add("YouTube Music")
+                        if (lastFmState.isLoggedIn) add("Last.fm")
+                        if (listenBrainzState.isLoggedIn) add("ListenBrainz")
+                        if (discordRpcState.isLoggedIn) add("Discord")
+                    }
+                }
+                val accountsSubtitle = if (connectedAccounts.isNotEmpty()) {
+                    connectedAccounts.joinToString(" • ")
+                } else {
+                    "YouTube Music, Last.fm, ListenBrainz, Discord"
+                }
+                val backupSubtitle = when (appLanguage) {
+                    AppLanguage.Portuguese -> "Exportar biblioteca, importar playlists"
+                    AppLanguage.Spanish -> "Exportar biblioteca, importar playlists"
+                    AppLanguage.French -> "Exporter la bibliothèque, importer"
+                    AppLanguage.German -> "Mediathek exportieren, Playlists importieren"
+                    AppLanguage.Italian -> "Esporta libreria, importa playlist"
+                    else -> "Export library, import playlists"
+                }
+                val otherSubtitle = "${copy.checkForUpdatesTitle} • ${copy.changelog}"
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = hubListState,
+                        overscrollEffect = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .ensureSingleItemRubberBand(hubListState),
+                        contentPadding = PaddingValues(
+                            start = ElovaireSpacing.screenHorizontalPadding,
+                            top = topBarOccupiedHeight() + ElovaireSpacing.sm,
+                            end = ElovaireSpacing.screenHorizontalPadding,
+                            bottom = bottomPadding + buttonNavigationScrollBoost() + ElovaireSpacing.xl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.sm),
+                    ) {
+                        items(
+                            items = SettingsCategory.entries,
+                            key = { it.name },
+                        ) { category ->
+                            val (iconResId, subtitle) = when (category) {
+                                SettingsCategory.APPEARANCE -> R.drawable.ic_lucide_palette to "$themeLabel • ${copy.currentlyUsed}"
+                                SettingsCategory.SOUND -> R.drawable.ic_lucide_volume_2 to "EQ: $eqLabel • ${copy.crossfadeTitle}: $crossfadeLabel"
+                                SettingsCategory.QUALITY_STORAGE -> R.drawable.ic_lucide_network to "$wifiQualityLabel • $downloadsSizeLabel"
+                                SettingsCategory.ACCOUNTS -> R.drawable.ic_lucide_user_round to accountsSubtitle
+                                SettingsCategory.BACKUP -> R.drawable.ic_lucide_download to backupSubtitle
+                                SettingsCategory.OTHER -> R.drawable.ic_lucide_settings to otherSubtitle
+                            }
+                            SettingsCategoryCard(
+                                title = categoryTitle(category),
+                                subtitle = subtitle,
+                                iconResId = iconResId,
+                                onClick = { selectedCategory = category },
+                            )
+                        }
+
+                        item(key = "settings_hub_footer") {
+                            SettingsBrandFooter(
+                                changelogLabel = copy.changelog,
+                                onOpenChangelog = onOpenChangelog,
+                            )
+                        }
+                    }
+                    FastScrollbar(
+                        state = hubListState,
+                        topInset = topBarOccupiedHeight() + 8.dp,
+                        bottomInset = bottomPadding + buttonNavigationScrollBoost(),
+                    )
+                }
+            } else {
+                val categoryListState = rememberElovaireLazyListState("settings_cat_${activeCategory.name}")
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = categoryListState,
+                        overscrollEffect = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .ensureSingleItemRubberBand(categoryListState),
+                        contentPadding = PaddingValues(
+                            start = ElovaireSpacing.screenHorizontalPadding,
+                            top = topBarOccupiedHeight() + ElovaireSpacing.sm,
+                            end = ElovaireSpacing.screenHorizontalPadding,
+                            bottom = bottomPadding + buttonNavigationScrollBoost() + ElovaireSpacing.xl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(ElovaireSpacing.xl),
+                    ) {
+                        if (activeCategory == SettingsCategory.ACCOUNTS) {
 
             item(key = "settings_accounts_youtube") {
                 val ytAccountCopy = remember(appLanguage) {
@@ -960,17 +1114,8 @@ internal fun SettingsScreen(
                     }
                 }
             }
-
-            item {
-                val qualityCopy = remember(appLanguage) {
-                    elovaire.music.droidbeauty.app.ui.i18n.youtubeQualityCopy(appLanguage)
-                }
-                SettingsSectionHeader(
-                    title = qualityCopy.sectionTitle,
-                    iconResId = R.drawable.ic_lucide_network,
-                )
-            }
-
+        }
+        if (activeCategory == SettingsCategory.QUALITY_STORAGE) {
             item {
                 val qualityCopy = remember(appLanguage) {
                     elovaire.music.droidbeauty.app.ui.i18n.youtubeQualityCopy(appLanguage)
@@ -1205,19 +1350,8 @@ internal fun SettingsScreen(
                     )
                 }
             }
-
-            item {
-                val isPt = appLanguage == AppLanguage.Portuguese
-                val isEs = appLanguage == AppLanguage.Spanish
-                SectionTitleRow(
-                    title = when {
-                        isPt -> "Backup e importação"
-                        isEs -> "Copia de seguridad e importación"
-                        else -> "Backup & import"
-                    },
-                )
-            }
-
+        }
+        if (activeCategory == SettingsCategory.BACKUP) {
             item {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val isPt = appLanguage == AppLanguage.Portuguese
@@ -1495,14 +1629,8 @@ internal fun SettingsScreen(
                     }
                 }
             }
-
-            item {
-                SettingsSectionHeader(
-                    title = copy.appearance,
-                    iconResId = R.drawable.ic_lucide_palette,
-                )
-            }
-
+        }
+        if (activeCategory == SettingsCategory.APPEARANCE) {
             item {
                 ModuleCard {
                     Column(
@@ -1559,14 +1687,8 @@ internal fun SettingsScreen(
                     }
                 }
             }
-
-            item {
-                SettingsSectionHeader(
-                    title = copy.sound,
-                    iconResId = R.drawable.ic_lucide_volume_2,
-                )
-            }
-
+        }
+        if (activeCategory == SettingsCategory.SOUND) {
             item {
                 ModuleCard {
                     Column(
@@ -1596,19 +1718,21 @@ internal fun SettingsScreen(
                                 .padding(horizontal = 2.dp)
                                 .align(Alignment.CenterHorizontally),
                         )
+                        SettingToggleRow(
+                            title = copy.crossfadeTitle,
+                            subtitle = when (appLanguage) {
+                                AppLanguage.Portuguese -> "Diminui o som da música atual enquanto a próxima começa"
+                                AppLanguage.Spanish -> "Baja el volumen de la canción actual mientras empieza la siguiente"
+                                AppLanguage.French -> "Baisse le volume du titre en cours pendant que le suivant démarre"
+                                else -> "Fades out the current track as the next one fades in"
+                            },
+                            enabled = crossfadeEnabled,
+                            onEnabledChanged = onCrossfadeEnabledChanged,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SettingNavigationRow(
-                                title = copy.crossfadeTitle,
-                                subtitle = crossfadeSummary(
-                                    durationMs = crossfadeDurationMs,
-                                    silenceThresholdDb = crossfadeSilenceThresholdDb,
-                                    language = appLanguage,
-                                ),
-                                onClick = onOpenCrossfade,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 2.dp),
-                            )
                             SettingNavigationRow(
                                 title = upscalerCopy.title,
                                 subtitle = if (upscalerSettings.enabled) {
@@ -1623,10 +1747,8 @@ internal fun SettingsScreen(
                     }
                 }
             }
-
-            item {
-                SettingsSectionHeader(title = copy.otherSettings, iconResId = R.drawable.ic_lucide_settings)
-            }
+        }
+        if (activeCategory == SettingsCategory.OTHER) {
             item {
                 ModuleCard {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1637,65 +1759,18 @@ internal fun SettingsScreen(
             }
 
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)),
-                    )
-                    Column(
-                        modifier = Modifier.padding(top = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text("Verso", style = MaterialTheme.typography.titleLarge)
-                            val changelogInteractionSource = rememberElovaireInteractionSource()
-                            Surface(
-                                modifier = Modifier.elovairePillActionMotion(
-                                    interactionSource = changelogInteractionSource,
-                                    label = "settings_changelog_pill_motion",
-                                ),
-                                shape = RoundedCornerShape(ElovaireRadii.pill),
-                                color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-                                    Color.White.copy(alpha = 0.1f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
-                                },
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = onOpenChangelog,
-                                interactionSource = changelogInteractionSource,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(
-                                        text = copy.changelog,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    )
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .rotate(180f),
-                                    )
-                                }
-                            }
-                        }
+                SettingsBrandFooter(
+                    changelogLabel = copy.changelog,
+                    onOpenChangelog = onOpenChangelog,
+                )
+            }
+        }
                     }
+                    FastScrollbar(
+                        state = categoryListState,
+                        topInset = topBarOccupiedHeight() + 8.dp,
+                        bottomInset = bottomPadding + buttonNavigationScrollBoost(),
+                    )
                 }
             }
         }
@@ -1712,15 +1787,152 @@ internal fun SettingsScreen(
             doneLabel = scanStatusCopy.done,
         )
         PinnedBackTopBar(
-            title = copy.settings,
-            onBack = onBack,
+            title = selectedCategory?.let { categoryTitle(it) } ?: copy.settings,
+            onBack = {
+                if (selectedCategory != null && !scrollToAccounts) {
+                    selectedCategory = null
+                } else {
+                    onBack()
+                }
+            },
             modifier = Modifier.align(Alignment.TopCenter),
         )
-        FastScrollbar(
-            state = listState,
-            topInset = topBarOccupiedHeight() + 8.dp,
-            bottomInset = bottomPadding + buttonNavigationScrollBoost(),
+    }
+}
+
+@Composable
+private fun SettingsCategoryCard(
+    title: String,
+    subtitle: String,
+    @DrawableRes iconResId: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(ElovaireRadii.card)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.06f else 0.04f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.09f else 0.07f),
+                shape = shape,
+            )
+            .elovaireClickable(
+                interactionSource = interactionSource,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = iconResId),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(180f),
         )
+    }
+}
+
+@Composable
+private fun SettingsBrandFooter(
+    changelogLabel: String,
+    onOpenChangelog: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
+        )
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Verso", style = MaterialTheme.typography.titleLarge)
+            val changelogInteractionSource = rememberElovaireInteractionSource()
+            Surface(
+                modifier = Modifier.elovairePillActionMotion(
+                    interactionSource = changelogInteractionSource,
+                    label = "settings_changelog_pill_motion",
+                ),
+                shape = RoundedCornerShape(ElovaireRadii.pill),
+                color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+                    Color.White.copy(alpha = 0.1f)
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                },
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenChangelog,
+                interactionSource = changelogInteractionSource,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = changelogLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .rotate(180f),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2169,30 +2381,6 @@ private fun languageFlag(language: AppLanguage): String = when (language) {
 }
 
 @Composable
-private fun SettingsSectionHeader(
-    title: String,
-    iconResId: Int,
-) {
-    Row(
-        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            painter = painterResource(id = iconResId),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-        )
-    }
-}
-
-@Composable
 private fun TextSizeStepper(
     selectedPreset: TextSizePreset,
     onPresetSelected: (TextSizePreset) -> Unit,
@@ -2324,58 +2512,6 @@ internal fun SettingActionRow(
                 maxLines = 1,
             )
         }
-    }
-}
-
-private fun crossfadeSummary(
-    durationMs: Long,
-    silenceThresholdDb: Float,
-    language: AppLanguage,
-): String {
-    val durationSeconds = durationMs.coerceIn(2_000L, 5_000L) / 1_000f
-    val formattedDuration = formatCrossfadeSeconds(durationSeconds, language)
-    val silence = silenceThresholdDb.toInt()
-    return when (language) {
-        AppLanguage.Albanian -> AlbanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bosnian -> BosnianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bulgarian -> BulgarianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Catalan -> CatalanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Finnish -> FinnishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Romanian -> RomanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Slovenian -> SlovenianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Indonesian -> IndonesianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Punjabi -> PunjabiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Bengali -> BengaliTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.ChineseSimplified -> ChineseSimplifiedTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Croatian -> CroatianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Czech -> CzechTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Danish -> DanishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Dutch -> DutchTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Estonian -> EstonianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.French -> FrenchTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.German -> GermanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Greek -> GreekTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Hindi -> HindiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Hungarian -> HungarianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Italian -> ItalianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Japanese -> JapaneseTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Korean -> KoreanTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Latvian -> LatvianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Lithuanian -> LithuanianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Macedonian -> MacedonianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Malay -> MalayTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Norwegian -> NorwegianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Polish -> PolishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Portuguese -> PortugueseTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Russian -> RussianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Serbian -> SerbianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Slovak -> SlovakTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Spanish -> SpanishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Swedish -> SwedishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Thai -> ThaiTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Ukrainian -> UkrainianTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.Urdu -> UrduTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
-        AppLanguage.English -> EnglishTranslations.settingsScreen_crossfadeSummary_dynamic_1(formattedDuration, silence)
     }
 }
 
