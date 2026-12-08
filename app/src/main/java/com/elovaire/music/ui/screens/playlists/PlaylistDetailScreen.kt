@@ -724,13 +724,13 @@ internal fun PlaylistDetailScreen(
                                                 dragAmount < 0f && nearTop && canScrollUp -> {
                                                     autoScrollJob?.cancel()
                                                     autoScrollJob = scope.launch {
-                                                        listState.scrollBy((dragAmount * 0.72f).coerceAtLeast(-22f))
+                                                        listState.scrollBy((dragAmount * 0.45f).coerceAtLeast(-14f))
                                                     }
                                                 }
                                                 dragAmount > 0f && nearBottom && canScrollDown -> {
                                                     autoScrollJob?.cancel()
                                                     autoScrollJob = scope.launch {
-                                                        listState.scrollBy((dragAmount * 0.72f).coerceAtMost(22f))
+                                                        listState.scrollBy((dragAmount * 0.45f).coerceAtMost(14f))
                                                     }
                                                 }
                                             }
@@ -912,10 +912,11 @@ internal fun PlaylistSongRow(
 ) {
     val motionSpecs = rememberMotionSpecs()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val reorderStepPx = remember(density) { with(density) { 18.dp.toPx() } }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val reorderStepPx = remember(density) { with(density) { 58.dp.toPx() } }
     var reorderDragAccumulator by remember(song.id, editMode) { mutableFloatStateOf(0f) }
     var handleDragActive by remember(song.id, editMode) { mutableStateOf(false) }
-    val visualDragOffsetY = reorderDragAccumulator.coerceIn(-20f, 20f)
+    val visualDragOffsetY = reorderDragAccumulator.coerceIn(-reorderStepPx * 0.45f, reorderStepPx * 0.45f)
     val trailingWidth by animateDpAsState(
         targetValue = if (editMode) 36.dp else if (showOverflowMenu) 96.dp else 64.dp,
         animationSpec = motionSpecs.contentSize(),
@@ -1046,10 +1047,12 @@ internal fun PlaylistSongRow(
                                     onReorderDrag(dragAmount)
                                     while (reorderDragAccumulator <= -reorderStepPx) {
                                         onMoveBy(-1)
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         reorderDragAccumulator += reorderStepPx
                                     }
                                     while (reorderDragAccumulator >= reorderStepPx) {
                                         onMoveBy(1)
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         reorderDragAccumulator -= reorderStepPx
                                     }
                                 },
