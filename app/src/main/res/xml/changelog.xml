@@ -6,6 +6,14 @@
       2. Edit the bullet points inside that release.
       3. Add newer releases above older ones.
     -->
+    <release version="3.0">
+        <item>Introduced Verso Encore (formerly Recap) with a 13-screen editorial story experience, full-bleed cover-derived poster overview, Bento artist spotlight, acid-yellow top tracks chart, interactive #1 song quiz, musical age decade graph, listener profile archetypes, and 1080×1920 image saving and sharing</item>
+        <item>Backed Encore with a dedicated Room play-event history, collaborative primary-artist attribution, 70% genre coverage gating, and a unified Jan 1 – Dec 31 calendar window with clear minimum and full unlock thresholds</item>
+        <item>Redesigned the bottom navigation bar and floating miniplayer into a cleaner pill dock and reorganized Settings into dedicated categories</item>
+        <item>Added essential queue and download actions including Play Next, download retry, and download removal for individual songs, albums, and playlists</item>
+        <item>Simplified Crossfade by removing complex Crossmix customization in favor of reliable, smooth track-to-track blending</item>
+        <item>Calibrated playlist track drag-to-reorder sensitivity with smoother edge auto-scrolling and subtle haptic feedback on position swaps</item>
+    </release>
     <release version="2.2">
         <item>Redesigned the bottom navigation bar and floating miniplayer into a capsule-style layout with an active pill tab, circular play progress ring, and explicit badge</item>
         <item>Fixed crossfade track transitions and wired automatic next-track stream preloading so consecutive tracks blend smoothly without restarting</item>
