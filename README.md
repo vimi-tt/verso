@@ -6,7 +6,7 @@
 
 **A refined Android music player combining YouTube Music streaming, the Compasso continuous recommendation engine, full Spotify playlist import, Discord Rich Presence, an upgraded Crossfade engine, fast offline downloads, word-by-word synced lyrics, Last.fm & ListenBrainz scrobbling, and a shareable Recap.**
 
-[![Version](https://img.shields.io/badge/version-2.2-A855F7?style=for-the-badge)](https://github.com/vimi-tt/verso/releases)
+[![Version](https://img.shields.io/badge/version-3.0-A855F7?style=for-the-badge)](https://github.com/vimi-tt/verso/releases)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-0D0D0F?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose%20M3-3B82F6?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 
